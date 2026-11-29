@@ -3,7 +3,6 @@ import { now, where } from "@mit-sdg/sync-engine/language";
 import { concepts } from "../concepts.ts";
 import {
   accountOutput,
-  alreadyInitializedError,
   credentialsInput,
   emptyInput,
   issuedSessionOutput,
@@ -53,7 +52,6 @@ const Bootstrap = endpoint(
     validators: {
       input: credentialsInput,
       output: issuedSessionOutput,
-      domainError: alreadyInitializedError,
     },
   },
 );

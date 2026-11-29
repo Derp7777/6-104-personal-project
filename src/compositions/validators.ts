@@ -94,16 +94,6 @@ export const signedOutOutput = validator(
   "response must confirm sign-out",
 );
 
-export const alreadyInitializedError: EndpointValidator = (value) =>
-  value === "ALREADY_INITIALIZED"
-    ? { ok: true }
-    : { ok: false, detail: "error must be ALREADY_INITIALIZED" };
-
-export const cannotDeactivateSelfError: EndpointValidator = (value) =>
-  value === "CANNOT_DEACTIVATE_SELF"
-    ? { ok: true }
-    : { ok: false, detail: "error must be CANNOT_DEACTIVATE_SELF" };
-
 export const itemOutput = validator(
   (value) => hasOnly(value, ["item"]) && typeof value.item === "string",
   "response must contain item identity",
@@ -119,6 +109,7 @@ export const registerItemInput = validator(
     hasOnly(value, ["session", "name", "costCents", "fronter", "location", "needsRefill"]) &&
     fromCookie(value) &&
     isShortString(value.name, 120) &&
+    (value.name as string).trim().length > 0 &&
     isNonNegInt(value.costCents) &&
     isShortString(value.fronter, 64) &&
     isShortString(value.location, 120) &&
@@ -140,6 +131,7 @@ export const updateItemInput = validator(
     fromCookie(value) &&
     isNonEmptyId(value.item) &&
     isShortString(value.name, 120) &&
+    (value.name as string).trim().length > 0 &&
     isNonNegInt(value.costCents) &&
     isShortString(value.fronter, 64) &&
     isShortString(value.location, 120) &&

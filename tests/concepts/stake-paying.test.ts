@@ -309,7 +309,7 @@ test("StakePaying cent-exact split actions and member active status", async () =
     }),
   ).rejects.toBeInstanceOf(InvalidShares);
 
-  // Deactivating carol excludes her from future default splits
+  // Deactivating carol excludes her from future default splits AND refills
   await stakes.setMemberActive({ member: "carol", active: false });
   await expect(
     stakes.registerSplit({ item: "soap", costCents: 500, fronter: "carol" }),
@@ -317,5 +317,43 @@ test("StakePaying cent-exact split actions and member active status", async () =
   await stakes.registerSplit({ item: "soap", costCents: 500, fronter: "alice" });
   const soapShares = await stakes._sharesFor({ item: "soap" });
   expect(soapShares.map((s) => s.member)).toEqual(["alice", "bob"]);
+
+  // Refilling an item that had carol's 33.3% share drops inactive carol and renormalizes active members
+  await stakes.duplicateSplit({
+    sourceItem: "beans",
+    newItem: "beans-refill",
+    costCents: 1000,
+    fronter: "alice",
+  });
+  const refillActiveShares = await stakes._sharesFor({ item: "beans-refill" });
+  expect(refillActiveShares.map((s) => s.member)).toEqual(["alice", "bob"]);
+  expect(refillActiveShares.reduce((sum, s) => sum + s.shareCents, 0)).toBe(1000);
+
+  // Refilling an item where the ONLY 100% holder was deactivated falls back to equal active shares
+  await stakes.setMemberActive({ member: "carol", active: true });
+  await stakes.registerSplit({ item: "carol-only", costCents: 600, fronter: "carol" });
+  await stakes.setStake({
+    item: "carol-only",
+    shares: [
+      { member: "alice", percentage: 0, manual: true },
+      { member: "bob", percentage: 0, manual: true },
+      { member: "carol", percentage: 100, manual: true },
+    ],
+  });
+  await stakes.setMemberActive({ member: "carol", active: false });
+  await stakes.duplicateSplit({
+    sourceItem: "carol-only",
+    newItem: "carol-only-refill",
+    costCents: 600,
+    fronter: "alice",
+  });
+  expect(await stakes._sharesFor({ item: "carol-only-refill" })).toEqual([
+    { member: "alice", percentage: 50, shareCents: 300, manual: false },
+    { member: "bob", percentage: 50, shareCents: 300, manual: false },
+  ]);
+
+  // Updating cost to 0 with omitted/empty fronter clears fronter to null
+  await stakes.updateCost({ item: "soap", costCents: 0, fronter: "" });
+  expect(await stakes._getSplit({ item: "soap" })).toEqual([{ costCents: 0, fronter: null }]);
   await assertZeroSum();
 });

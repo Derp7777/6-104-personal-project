@@ -1,4 +1,3 @@
-import type { EndpointValidator } from "@mit-sdg/sync-engine/boundary";
 import { endpoint, receive, respond } from "@mit-sdg/sync-engine/boundary";
 import {
   compute,
@@ -19,7 +18,6 @@ import {
   activityOutput,
   adjustStakeCentsInput,
   adjustStakeInput,
-  cannotDeactivateSelfError,
   deleteItemInput,
   itemOutput,
   okOutput,
@@ -37,9 +35,6 @@ import {
 } from "./validators.ts";
 
 const { Authenticating, ItemTracking, Logging, Sessioning, StakePaying } = concepts;
-
-const itemNotFoundError: EndpointValidator = (value) =>
-  value === "ITEM_NOT_FOUND" ? { ok: true } : { ok: false, detail: "error must be ITEM_NOT_FOUND" };
 
 const SyncMemberOnRegister = reaction(({ account }) =>
   when(Authenticating.register({}).responds({ account })).then(
@@ -181,6 +176,7 @@ const LogRegisterItem = reaction(({ item, costCents, actor, name, detail, occurr
 
 const LogUpdateItem = reaction(({ item, costCents, actor, name, detail, occurredAt }) =>
   when(StakePaying.updateCost({ item, costCents }).responds({}))
+    .afterFlowSettles()
     .where(
       now(occurredAt),
       earlier(Sessioning.current, {}, { subject: actor }),
@@ -444,7 +440,6 @@ const DeactivateMember = endpoint(
     validators: {
       input: sessionAccountInput,
       output: accountOutput,
-      domainError: cannotDeactivateSelfError,
     },
   },
 );
@@ -489,17 +484,27 @@ const UpdateItem = endpoint(
     receive({ session, item, name, costCents, fronter, location, needsRefill })
       .where(now(occurredAt))
       .then(Sessioning.current({ session, now: occurredAt }))
-      .then(ItemTracking.rename({ item, name }))
-      .then(ItemTracking.setAttribute({ item, key: "location", value: location }))
-      .then(ItemTracking.setAttribute({ item, key: "needsRefill", value: needsRefill }))
-      .then(StakePaying.updateCost({ item, costCents, fronter }))
-      .then(respond({ item })),
+      .then(
+        where(ItemTracking._get({ item }))
+          .then(StakePaying.updateCost({ item, costCents, fronter }))
+          .then(ItemTracking.rename({ item, name }))
+          .then(ItemTracking.setAttribute({ item, key: "location", value: location }))
+          .then(ItemTracking.setAttribute({ item, key: "needsRefill", value: needsRefill }))
+          .then(respond({ item }))
+          .named("item-exists"),
+        where(no(ItemTracking._get({ item })))
+          .then(respond({ error: "ITEM_NOT_FOUND" }))
+          .named("item-missing"),
+      ),
   {
     input: {
       required: ["session", "item", "name", "costCents", "location", "needsRefill"],
       defaults: { fronter: "" },
     },
-    validators: { input: updateItemInput, output: itemOutput },
+    validators: {
+      input: updateItemInput,
+      output: itemOutput,
+    },
   },
 );
 
@@ -509,6 +514,7 @@ const SetAttribute = endpoint(
     receive({ session, item, key, value })
       .where(now(occurredAt))
       .then(Sessioning.current({ session, now: occurredAt }).responds({ subject: username }))
+      .then(ItemTracking.setAttribute({ item, key, value }))
       .then(
         where(
           ItemTracking._get({ item }).is({ name: itemName }),
@@ -526,19 +532,17 @@ const SetAttribute = endpoint(
               occurredAt,
             }),
           )
-          .then(ItemTracking.setAttribute({ item, key, value }))
           .then(respond({ item }))
-          .named("item-exists"),
+          .named("logged"),
         where(no(ItemTracking._get({ item })))
-          .then(respond({ error: "ITEM_NOT_FOUND" }))
-          .named("item-missing"),
+          .then(respond({ item }))
+          .named("unlogged"),
       ),
   {
     input: { required: ["session", "item", "key", "value"] },
     validators: {
       input: setAttributeInput,
       output: itemOutput,
-      domainError: itemNotFoundError,
     },
   },
 );
@@ -581,7 +585,6 @@ const RefillItem = endpoint(
     validators: {
       input: refillItemInput,
       output: itemOutput,
-      domainError: itemNotFoundError,
     },
   },
 );
@@ -609,7 +612,23 @@ const DeleteItem = endpoint(
           .then(StakePaying.removeSplit({ item, refund }))
           .then(ItemTracking.remove({ item }))
           .then(respond({ item }))
-          .named("item-exists"),
+          .named("item-with-split"),
+        where(
+          ItemTracking._get({ item }).is({ name }),
+          no(StakePaying._getSplit({ item })),
+          compute(computations.formatItemLogDetail, { verb: "Deleted", name, costCents: 0 }, detail),
+        )
+          .then(
+            Logging.record({
+              actor: username,
+              action: "delete_item",
+              detail,
+              occurredAt,
+            }),
+          )
+          .then(ItemTracking.remove({ item }))
+          .then(respond({ item }))
+          .named("item-without-split"),
         where(no(ItemTracking._get({ item })))
           .then(respond({ error: "ITEM_NOT_FOUND" }))
           .named("item-missing"),
@@ -619,7 +638,6 @@ const DeleteItem = endpoint(
     validators: {
       input: deleteItemInput,
       output: itemOutput,
-      domainError: itemNotFoundError,
     },
   },
 );

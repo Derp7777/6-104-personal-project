@@ -39,6 +39,7 @@ a set of Shares with
   a manual Flag
   unique item and member
   Rule: for every TrackedItem, Share percentages sum to 100 and are each in [0, 100]
+  Rule: integer-cent share allocation uses largest-remainder rounding over (costCents * percentage / 100), breaking remainder ties deterministically by member ascending (UTF-16 codepoint order)
 ```
 
 ## Actions
@@ -92,12 +93,15 @@ duplicateSplit(sourceItem: Item, newItem: Item, costCents?: Number, fronter?: Me
   where resolved costCents is negative or not an integer
   then
     refuses INVALID_COST "Cost must be a non-negative integer in cents."
+  where there are zero active Members
+  then
+    refuses NO_ACTIVE_MEMBERS "At least one active member is required."
   where (resolved costCents is greater than 0 and (resolved fronter is missing or resolved fronter is not an active Member)) or (resolved fronter is provided and not an existing Member)
   then
     refuses INVALID_FRONTER "A paid item requires an active member as fronter, and any provided fronter must exist."
   where inputs are valid
   then
-    copy Shares (percentage and manual) from sourceItem to newItem, falling back to equal active-member shares if sourceItem had no shares
+    copy active members' Shares (percentage and manual) from sourceItem to newItem and renormalize active percentages to sum to 100, falling back to equal active-member shares if no active member holds a positive share
     create TrackedItem for newItem with resolved costCents and resolved fronter
     if resolved costCents is greater than 0, credit resolved fronter and debit each Share member by their integer-cent share
     returns item
@@ -195,7 +199,7 @@ updateCost(item: Item, costCents: Number, fronter?: Member) : returns (item: Ite
   where inputs are valid
   then
     reverse old costCents fronter credit and Share debits on netBalanceCents
-    update TrackedItem costCents and effective fronter
+    update TrackedItem costCents and effective fronter (clearing fronter to none when costCents becomes 0 and no fronter is explicitly provided)
     apply new costCents fronter credit and Share debits on netBalanceCents
     returns item
 

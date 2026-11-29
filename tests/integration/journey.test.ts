@@ -3,6 +3,7 @@ import { createGateway } from "@mit-sdg/sync-engine/boundary";
 import { createHttpHandler } from "@mit-sdg/sync-engine-http/handler";
 import { assembleApplication } from "../../src/assembly.ts";
 import { createCommunalHttpPolicy } from "../../src/http.ts";
+import { createHealthHandler } from "../../src/server.ts";
 import { openTestDb, type TestDb } from "../test-db.ts";
 
 let testDb: TestDb;
@@ -65,7 +66,14 @@ test("Full P2 user journey through assembled HTTP boundary from empty DB", async
   expect(unauthOverview.status).toBe(401);
   expect(unauthOverview.json).toEqual({ error: "UNAUTHORIZED" });
 
-  // 2. First user (alice) bootstraps account and receives session cookie
+  // 2. Weak password on bootstrap returns 400 (not 500), then first user (alice) bootstraps account
+  const weakBoot = await postJson(handler, "/auth/bootstrap", {
+    username: "alice",
+    password: "123",
+  });
+  expect(weakBoot.status).toBe(400);
+  expect(weakBoot.json).toEqual({ error: "INVALID_REQUEST" });
+
   const boot = await postJson(handler, "/auth/bootstrap", {
     username: "alice",
     password: "password123",
@@ -365,6 +373,16 @@ test("Full P2 user journey through assembled HTTP boundary from empty DB", async
       await postJson(
         handler,
         "/members/deactivate",
+        { account: "ghost-user" },
+        aliceCookie,
+      )
+    ).status,
+  ).toBe(404);
+  expect(
+    (
+      await postJson(
+        handler,
+        "/members/deactivate",
         { account: "alice" },
         aliceCookie,
       )
@@ -409,9 +427,128 @@ test("Full P2 user journey through assembled HTTP boundary from empty DB", async
     ).status,
   ).toBe(200);
 
+  // Valid-session /auth/current and /logs/list
+  const currentRes = await postJson(handler, "/auth/current", {}, aliceCookie);
+  expect(currentRes.status).toBe(200);
+  expect(currentRes.json).toEqual({ username: "alice" });
+
+  const logsRes = await postJson(handler, "/logs/list", {}, aliceCookie);
+  expect(logsRes.status).toBe(200);
+  expect((logsRes.json as { activity: { entries: unknown[] } }).activity.entries.length).toBeGreaterThan(5);
+
+  // /items/update (happy path + verifying failed updateCost does not partially rename item)
+  expect(
+    (
+      await postJson(
+        handler,
+        "/items/update",
+        {
+          item: oddId,
+          name: "Extra Virgin Olive Oil",
+          costCents: 1200,
+          fronter: "alice",
+          location: "Top shelf",
+          needsRefill: "true",
+        },
+        aliceCookie,
+      )
+    ).status,
+  ).toBe(200);
+  expect(
+    (
+      await postJson(
+        handler,
+        "/items/update",
+        {
+          item: oddId,
+          name: "Should Not Persist",
+          costCents: 1200,
+          fronter: "nonexistent-member",
+          location: "Nowhere",
+          needsRefill: "false",
+        },
+        aliceCookie,
+      )
+    ).status,
+  ).toBe(400);
+  const afterFailedUpdate = await postJson(handler, "/household/overview", {}, aliceCookie);
+  const updatedOdd = (
+    afterFailedUpdate.json as {
+      overview: { items: Array<{ item: string; name: string }> };
+    }
+  ).overview.items.find((i) => i.item === oddId);
+  expect(updatedOdd?.name).toBe("Extra Virgin Olive Oil");
+
+  // /items/remove-attribute and /stakes/override (percentage mode)
+  expect(
+    (
+      await postJson(
+        handler,
+        "/items/set-attribute",
+        { item: oddId, key: "brand", value: "Kirkland" },
+        aliceCookie,
+      )
+    ).status,
+  ).toBe(200);
+  expect(
+    (
+      await postJson(
+        handler,
+        "/items/remove-attribute",
+        { item: oddId, key: "brand" },
+        aliceCookie,
+      )
+    ).status,
+  ).toBe(200);
+  expect(
+    (
+      await postJson(
+        handler,
+        "/stakes/override",
+        {
+          item: oddId,
+          shares: [
+            { member: "alice", percentage: 50, manual: true },
+            { member: "bob", percentage: 50, manual: false },
+          ],
+        },
+        aliceCookie,
+      )
+    ).status,
+  ).toBe(200);
+
+  // /items/delete on an item without a split in StakePaying still deletes cleanly without timing out
+  const orphan = await application.concepts.ItemTracking.register({ name: "Orphan Item" });
+  expect(
+    (
+      await postJson(
+        handler,
+        "/items/delete",
+        { item: (orphan as { item: string }).item, refund: false },
+        aliceCookie,
+      )
+    ).status,
+  ).toBe(200);
+
   // Sign out ends session
   expect((await postJson(handler, "/auth/sign-out", {}, aliceCookie)).status).toBe(200);
   expect((await postJson(handler, "/auth/current", {}, aliceCookie)).status).toBe(401);
+});
+
+test("/health endpoint reports ok when MongoDB responds and 503 on failure", async () => {
+  const okHealth = createHealthHandler(testDb.db);
+  const okRes = await okHealth();
+  expect(okRes.status).toBe(200);
+  expect(await okRes.json()).toEqual({ status: "ok" });
+
+  const brokenHealth = createHealthHandler({
+    command: async () => {
+      throw new Error("DB down");
+    },
+  });
+  const failRes = await brokenHealth();
+  expect(failRes.status).toBe(503);
+  expect(await failRes.json()).toEqual({ status: "unavailable" });
 });
 
 test("Local loopback origins are permitted for cookie-protected routes while external origins are rejected", async () => {

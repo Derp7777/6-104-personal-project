@@ -301,25 +301,30 @@ export class StakePayingConcept {
       throw new InvalidCost("Cost must be a non-negative integer in cents.");
     }
 
+    const activeMembers = await this.members.find({ active: true }).sort({ _id: 1 }).toArray();
+    if (activeMembers.length === 0) {
+      throw new NoActiveMembers("At least one active member is required.");
+    }
+    const activeSet = new Set(activeMembers.map((m) => m._id));
+
     const candidateFronter =
       fronter !== undefined && fronter !== "" ? fronter : source.fronter;
     const resolvedFronter = await this.#validateFronter(resolvedCost, candidateFronter);
 
     const sourceShares = await this.shares.find({ item: sourceItem }).sort({ member: 1 }).toArray();
+    const activeSourceShares = sourceShares.filter((s) => activeSet.has(s.member));
+    const activeSum = activeSourceShares.reduce((sum, s) => sum + s.percentage, 0);
+
     let nextShares: ShareDoc[];
-    if (sourceShares.length > 0) {
-      nextShares = sourceShares.map((s) => ({
+    if (activeSourceShares.length > 0 && activeSum > 1e-6) {
+      nextShares = activeSourceShares.map((s) => ({
         _id: shareDocId(newItem, s.member),
         item: newItem,
         member: s.member,
-        percentage: s.percentage,
+        percentage: (s.percentage / activeSum) * 100,
         manual: s.manual,
       }));
     } else {
-      const activeMembers = await this.members.find({ active: true }).sort({ _id: 1 }).toArray();
-      if (activeMembers.length === 0) {
-        throw new NoActiveMembers("At least one active member is required.");
-      }
       const equalPct = 100 / activeMembers.length;
       nextShares = activeMembers.map((m) => ({
         _id: shareDocId(newItem, m._id),
@@ -351,13 +356,15 @@ export class StakePayingConcept {
     return { item: newItem };
   }
 
-  async setStake({
-    item,
-    shares,
-  }: {
-    item: string;
-    shares: ShareAllocation[];
-  }): Promise<{ item: string }> {
+  async #replaceFromAllocations<T extends { member: string; manual: boolean }>(
+    item: string,
+    shares: T[],
+    errorDetail: string,
+    convert: (
+      costCents: number,
+      entries: T[],
+    ) => Array<{ member: string; percentage: number; manual: boolean }> | null,
+  ): Promise<{ item: string }> {
     const tracked = await this.trackedItems.findOne({ _id: item });
     if (!tracked) {
       throw new SplitNotFound("Item cost split does not exist.");
@@ -366,53 +373,58 @@ export class StakePayingConcept {
       throw new ZeroCostItem("Cannot adjust shares on a zero-cost item.");
     }
     if (!Array.isArray(shares) || shares.length === 0) {
-      throw new InvalidShares(
-        "Shares must contain unique known members with percentages in [0, 100] summing to 100.",
-      );
+      throw new InvalidShares(errorDetail);
     }
 
     const seen = new Set<string>();
-    let totalPct = 0;
-    for (const s of shares) {
-      if (
-        seen.has(s.member) ||
-        !Number.isFinite(s.percentage) ||
-        s.percentage < 0 ||
-        s.percentage > 100
-      ) {
-        throw new InvalidShares(
-          "Shares must contain unique known members with percentages in [0, 100] summing to 100.",
-        );
+    for (const entry of shares) {
+      if (seen.has(entry.member)) {
+        throw new InvalidShares(errorDetail);
       }
-      seen.add(s.member);
-      totalPct += s.percentage;
+      seen.add(entry.member);
     }
 
-    if (Math.abs(totalPct - 100) > 1e-4) {
-      throw new InvalidShares(
-        "Shares must contain unique known members with percentages in [0, 100] summing to 100.",
-      );
+    const converted = convert(tracked.costCents, shares);
+    if (!converted) {
+      throw new InvalidShares(errorDetail);
     }
 
     const memberDocs = await this.members.find({ _id: { $in: [...seen] } }).toArray();
     if (memberDocs.length !== seen.size) {
-      throw new InvalidShares(
-        "Shares must contain unique known members with percentages in [0, 100] summing to 100.",
-      );
+      throw new InvalidShares(errorDetail);
     }
 
     const oldShares = await this.shares.find({ item }).toArray();
-    await this.#replaceSharesAndApply(
-      item,
-      tracked.costCents,
-      oldShares,
-      shares.map((s) => ({
+    await this.#replaceSharesAndApply(item, tracked.costCents, oldShares, converted);
+    return { item };
+  }
+
+  async setStake({
+    item,
+    shares,
+  }: {
+    item: string;
+    shares: ShareAllocation[];
+  }): Promise<{ item: string }> {
+    const msg =
+      "Shares must contain unique known members with percentages in [0, 100] summing to 100.";
+    return this.#replaceFromAllocations(item, shares, msg, (_costCents, entries) => {
+      let totalPct = 0;
+      for (const s of entries) {
+        if (!Number.isFinite(s.percentage) || s.percentage < 0 || s.percentage > 100) {
+          return null;
+        }
+        totalPct += s.percentage;
+      }
+      if (Math.abs(totalPct - 100) > 1e-4) {
+        return null;
+      }
+      return entries.map((s) => ({
         member: s.member,
         percentage: s.percentage,
         manual: Boolean(s.manual),
-      })),
-    );
-    return { item };
+      }));
+    });
   }
 
   async #applyIndividualPercentage(
@@ -499,56 +511,25 @@ export class StakePayingConcept {
     item: string;
     shares: CentAllocation[];
   }): Promise<{ item: string }> {
-    const tracked = await this.trackedItems.findOne({ _id: item });
-    if (!tracked) {
-      throw new SplitNotFound("Item cost split does not exist.");
-    }
-    if (tracked.costCents === 0) {
-      throw new ZeroCostItem("Cannot adjust shares on a zero-cost item.");
-    }
-    if (!Array.isArray(shares) || shares.length === 0) {
-      throw new InvalidShares(
-        "Cent allocations must contain unique known members with non-negative integer cents summing to the item cost.",
-      );
-    }
-
-    const seen = new Set<string>();
-    let totalCents = 0;
-    for (const s of shares) {
-      if (seen.has(s.member) || !Number.isInteger(s.cents) || s.cents < 0) {
-        throw new InvalidShares(
-          "Cent allocations must contain unique known members with non-negative integer cents summing to the item cost.",
-        );
+    const msg =
+      "Cent allocations must contain unique known members with non-negative integer cents summing to the item cost.";
+    return this.#replaceFromAllocations(item, shares, msg, (costCents, entries) => {
+      let totalCents = 0;
+      for (const s of entries) {
+        if (!Number.isInteger(s.cents) || s.cents < 0) {
+          return null;
+        }
+        totalCents += s.cents;
       }
-      seen.add(s.member);
-      totalCents += s.cents;
-    }
-
-    if (totalCents !== tracked.costCents) {
-      throw new InvalidShares(
-        "Cent allocations must contain unique known members with non-negative integer cents summing to the item cost.",
-      );
-    }
-
-    const memberDocs = await this.members.find({ _id: { $in: [...seen] } }).toArray();
-    if (memberDocs.length !== seen.size) {
-      throw new InvalidShares(
-        "Cent allocations must contain unique known members with non-negative integer cents summing to the item cost.",
-      );
-    }
-
-    const oldShares = await this.shares.find({ item }).toArray();
-    await this.#replaceSharesAndApply(
-      item,
-      tracked.costCents,
-      oldShares,
-      shares.map((s) => ({
+      if (totalCents !== costCents) {
+        return null;
+      }
+      return entries.map((s) => ({
         member: s.member,
-        percentage: (s.cents / tracked.costCents) * 100,
+        percentage: (s.cents / costCents) * 100,
         manual: Boolean(s.manual),
-      })),
-    );
-    return { item };
+      }));
+    });
   }
 
   async setStakeIndividualByCents({
@@ -598,8 +579,12 @@ export class StakePayingConcept {
     if (!Number.isInteger(costCents) || costCents < 0) {
       throw new InvalidCost("Cost must be a non-negative integer in cents.");
     }
-    const candidateFronter =
-      fronter !== undefined && fronter !== "" ? fronter : tracked.fronter;
+    let candidateFronter: string | null | undefined = tracked.fronter;
+    if (fronter !== undefined && fronter !== "") {
+      candidateFronter = fronter;
+    } else if (costCents === 0 || fronter === "") {
+      candidateFronter = null;
+    }
     const resolvedFronter = await this.#validateFronter(costCents, candidateFronter);
 
     const existingShares = await this.shares.find({ item }).toArray();

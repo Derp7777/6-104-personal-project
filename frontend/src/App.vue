@@ -58,6 +58,7 @@ const payPayee = ref("");
 const payDollars = ref("0.00");
 const paymentError = ref("");
 const recordingPayment = ref(false);
+const togglingMember = ref<string | null>(null);
 
 const selectedItem = computed(
   () => items.value.find((i) => i.item === selectedItemId.value) ?? null,
@@ -136,6 +137,11 @@ async function loadOverview() {
     if (!payPayee.value) {
       const other = balances.value.find((b) => b.member !== currentUser.value);
       payPayee.value = other?.member ?? "";
+    }
+    const activeMembers = balances.value.filter((b) => b.active);
+    if (!activeMembers.some((b) => b.member === newItemFronter.value)) {
+      const preferred = activeMembers.find((b) => b.member === currentUser.value);
+      newItemFronter.value = preferred?.member ?? activeMembers[0]?.member ?? "";
     }
   } catch (err) {
     globalError.value = formatClientError(err);
@@ -273,7 +279,9 @@ async function handleRecordPayment() {
 }
 
 async function handleToggleMemberActive(member: string, currentlyActive: boolean) {
+  if (togglingMember.value !== null) return;
   globalError.value = "";
+  togglingMember.value = member;
   try {
     const res = currentlyActive
       ? await api.members.deactivate({ account: member })
@@ -285,6 +293,8 @@ async function handleToggleMemberActive(member: string, currentlyActive: boolean
     await loadOverview();
   } catch (err) {
     globalError.value = formatClientError(err);
+  } finally {
+    togglingMember.value = null;
   }
 }
 
@@ -365,9 +375,16 @@ onMounted(() => {
                 v-if="b.member !== currentUser"
                 type="button"
                 class="btn-mini"
+                :disabled="togglingMember !== null"
                 @click="handleToggleMemberActive(b.member, b.active)"
               >
-                {{ b.active ? "Deactivate" : "Reactivate" }}
+                {{
+                  togglingMember === b.member
+                    ? "Saving..."
+                    : b.active
+                      ? "Deactivate"
+                      : "Reactivate"
+                }}
               </button>
             </div>
           </div>
