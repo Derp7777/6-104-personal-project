@@ -8,7 +8,11 @@ export default {
   wireName: "CommunalItemTrackerWire",
   design: {
     version: 1,
-    documents: [],
+    documents: [
+      new URL("./design/types.md", import.meta.url),
+      new URL("./design/compositions/Sessions.md", import.meta.url),
+      new URL("./design/compositions/Household.md", import.meta.url),
+    ],
   },
   projections: [httpWire({ policy, name: "CommunalItemTrackerWireHttp" })],
 };

@@ -1,0 +1,283 @@
+import { afterAll, beforeAll, beforeEach, expect, test } from "bun:test";
+import { createGateway } from "@mit-sdg/sync-engine/boundary";
+import { createHttpHandler } from "@mit-sdg/sync-engine-http/handler";
+import { assembleApplication } from "../../src/assembly.ts";
+import { createCommunalHttpPolicy } from "../../src/http.ts";
+import { openTestDb, type TestDb } from "../test-db.ts";
+
+let testDb: TestDb;
+
+beforeAll(async () => {
+  testDb = await openTestDb();
+}, 120_000);
+
+beforeEach(async () => {
+  await testDb.db.dropDatabase();
+});
+
+afterAll(async () => {
+  await testDb.close();
+});
+
+function extractCookie(setCookie: string | null): string {
+  expect(setCookie).toBeTruthy();
+  return (setCookie ?? "").split(";")[0] ?? "";
+}
+
+async function postJson(
+  handler: (req: Request) => Promise<Response>,
+  path: string,
+  body: unknown,
+  cookie?: string,
+) {
+  const headers: Record<string, string> = {
+    "Content-Type": "application/json",
+    Origin: "http://localhost:5173",
+  };
+  if (cookie) headers.Cookie = cookie;
+  const res = await handler(
+    new Request(`http://localhost:5173/api${path}`, {
+      method: "POST",
+      headers,
+      body: JSON.stringify(body),
+    }),
+  );
+  const json = await res.json();
+  return { status: res.status, headers: res.headers, json };
+}
+
+test("Full P2 user journey through assembled HTTP boundary from empty DB", async () => {
+  let tick = 0;
+  const baseNow = Date.now();
+  const clock = () => new Date(baseNow + tick++ * 1000);
+  const application = assembleApplication(testDb.db, clock);
+  const gateway = createGateway({ application });
+  const policy = createCommunalHttpPolicy("http://localhost:5173");
+  const handler = createHttpHandler({ application, gateway, policy });
+
+  // 1. Empty DB status is uninitialized; protected endpoints reject unauthenticated access
+  const status0 = await postJson(handler, "/auth/status", {});
+  expect(status0.status).toBe(200);
+  expect(status0.json).toEqual({ initialized: false });
+
+  const unauthOverview = await postJson(handler, "/household/overview", {});
+  expect(unauthOverview.status).toBe(401);
+  expect(unauthOverview.json).toEqual({ error: "UNAUTHORIZED" });
+
+  // 2. First user (alice) bootstraps account and receives session cookie
+  const boot = await postJson(handler, "/auth/bootstrap", {
+    username: "alice",
+    password: "password123",
+  });
+  expect(boot.status).toBe(200);
+  expect(boot.json).toEqual({ account: "alice" });
+  const aliceCookie = extractCookie(boot.headers.get("set-cookie"));
+
+  // Second bootstrap is refused
+  const secondBoot = await postJson(handler, "/auth/bootstrap", {
+    username: "eve",
+    password: "password123",
+  });
+  expect(secondBoot.status).toBe(409);
+  expect(secondBoot.json).toEqual({ error: "CONFLICT" });
+
+  // 3. Alice invites Bob and Carol (SyncMemberOnRegister reaction adds them to StakePaying)
+  expect(
+    (
+      await postJson(
+        handler,
+        "/auth/add-member",
+        { username: "bob", password: "password123" },
+        aliceCookie,
+      )
+    ).status,
+  ).toBe(200);
+  expect(
+    (
+      await postJson(
+        handler,
+        "/auth/add-member",
+        { username: "carol", password: "password123" },
+        aliceCookie,
+      )
+    ).status,
+  ).toBe(200);
+
+  // 4. Alice registers TP ($9 = 900c), Tissues ($15 = 1500c), Banana Bread ($20 = 2000c)
+  const tpRes = await postJson(
+    handler,
+    "/items/register",
+    { name: "Toilet Paper", costCents: 900, fronter: "alice", location: "Bathroom" },
+    aliceCookie,
+  );
+  expect(tpRes.status).toBe(200);
+  const tpId = (tpRes.json as { item: string }).item;
+
+  const tissuesRes = await postJson(
+    handler,
+    "/items/register",
+    { name: "Tissues", costCents: 1500, fronter: "alice", location: "Living room" },
+    aliceCookie,
+  );
+  const tissuesId = (tissuesRes.json as { item: string }).item;
+
+  const breadRes = await postJson(
+    handler,
+    "/items/register",
+    { name: "Banana Bread", costCents: 2000, fronter: "alice", location: "Kitchen" },
+    aliceCookie,
+  );
+  const breadId = (breadRes.json as { item: string }).item;
+
+  // Alice claims 50% of Banana Bread
+  expect(
+    (
+      await postJson(
+        handler,
+        "/stakes/adjust",
+        { item: breadId, member: "alice", percentage: 50, manual: true },
+        aliceCookie,
+      )
+    ).status,
+  ).toBe(200);
+
+  // Alice updates Tissues to 200/3% (approx 66.6667%) and marks it needing refill
+  expect(
+    (
+      await postJson(
+        handler,
+        "/stakes/adjust",
+        { item: tissuesId, member: "alice", percentage: 200 / 3, manual: true },
+        aliceCookie,
+      )
+    ).status,
+  ).toBe(200);
+
+  expect(
+    (
+      await postJson(
+        handler,
+        "/items/set-attribute",
+        { item: tissuesId, key: "needsRefill", value: "true" },
+        aliceCookie,
+      )
+    ).status,
+  ).toBe(200);
+
+  // Carol signs in and disowns TP (0%)
+  const carolLogin = await postJson(handler, "/auth/sign-in", {
+    username: "carol",
+    password: "password123",
+  });
+  expect(carolLogin.status).toBe(200);
+  const carolCookie = extractCookie(carolLogin.headers.get("set-cookie"));
+
+  expect(
+    (
+      await postJson(
+        handler,
+        "/stakes/adjust",
+        { item: tpId, member: "carol", percentage: 0, manual: true },
+        carolCookie,
+      )
+    ).status,
+  ).toBe(200);
+
+  // Check overview balances: Alice +1950, Bob -1200, Carol -750
+  const overview1 = await postJson(handler, "/household/overview", {}, aliceCookie);
+  expect(overview1.status).toBe(200);
+  const ov1 = overview1.json as {
+    overview: {
+      balances: Array<{ member: string; netBalanceCents: number }>;
+      items: Array<{ item: string; attributes: Array<{ key: string; value: string }> }>;
+    };
+  };
+  expect(ov1.overview.balances).toEqual([
+    { member: "alice", netBalanceCents: 1950, active: true },
+    { member: "bob", netBalanceCents: -1200, active: true },
+    { member: "carol", netBalanceCents: -750, active: true },
+  ]);
+
+  // Refill Tissues: copies location ("Living room"), clears needsRefill, reuses Alice's 66.67% split
+  const refillRes = await postJson(
+    handler,
+    "/items/refill",
+    { sourceItem: tissuesId, costCents: 1500, fronter: "bob" },
+    aliceCookie,
+  );
+  expect(refillRes.status).toBe(200);
+  const refillId = (refillRes.json as { item: string }).item;
+
+  const overview2 = await postJson(handler, "/household/overview", {}, aliceCookie);
+  const ov2 = overview2.json as {
+    overview: {
+      items: Array<{
+        item: string;
+        attributes: Array<{ key: string; value: string }>;
+        shares: Array<{ member: string; percentage: number; shareCents: number; manual: boolean }>;
+      }>;
+    };
+  };
+  const refilledItem = ov2.overview.items.find((i) => i.item === refillId);
+  expect(refilledItem).toBeTruthy();
+  expect(refilledItem?.attributes).toContainEqual({ key: "location", value: "Living room" });
+  expect(refilledItem?.attributes).toContainEqual({ key: "needsRefill", value: "false" });
+  expect(refilledItem?.shares.find((s) => s.member === "alice")?.shareCents).toBe(1000);
+
+  // Delete the refill with refund=true -> restores balances to Alice +1950, Bob -1200, Carol -750
+  expect(
+    (
+      await postJson(
+        handler,
+        "/items/delete",
+        { item: refillId, refund: true },
+        aliceCookie,
+      )
+    ).status,
+  ).toBe(200);
+
+  // Bob & Carol settle debts with Alice
+  expect(
+    (
+      await postJson(
+        handler,
+        "/payments/record",
+        { payer: "bob", payee: "alice", amountCents: 1200 },
+        aliceCookie,
+      )
+    ).status,
+  ).toBe(200);
+  expect(
+    (
+      await postJson(
+        handler,
+        "/payments/record",
+        { payer: "carol", payee: "alice", amountCents: 750 },
+        carolCookie,
+      )
+    ).status,
+  ).toBe(200);
+
+  // Alice checks notifications (Bob & Carol payments targeting Alice)
+  const finalOverview = await postJson(handler, "/household/overview", {}, aliceCookie);
+  const finalBody = finalOverview.json as {
+    overview: { balances: Array<{ member: string; netBalanceCents: number }> };
+    activity: {
+      notifications: Array<{ actor: string; action: string }>;
+      entries: Array<{ action: string }>;
+    };
+  };
+  expect(finalBody.overview.balances).toEqual([
+    { member: "alice", netBalanceCents: 0, active: true },
+    { member: "bob", netBalanceCents: 0, active: true },
+    { member: "carol", netBalanceCents: 0, active: true },
+  ]);
+  // Note: Bob's payment was recorded while Alice was signed in (actor: alice, target: alice) so excluded from notifications;
+  // Carol's payment was recorded while Carol was signed in (actor: carol, target: alice) so Alice sees a notification!
+  expect(finalBody.activity.notifications.some((n) => n.actor === "carol" && n.action === "record_payment")).toBe(true);
+  expect(finalBody.activity.entries.length).toBeGreaterThan(5);
+
+  // Sign out ends session
+  expect((await postJson(handler, "/auth/sign-out", {}, aliceCookie)).status).toBe(200);
+  expect((await postJson(handler, "/auth/current", {}, aliceCookie)).status).toBe(401);
+});
