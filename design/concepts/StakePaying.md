@@ -17,6 +17,8 @@ external Member
   A household participant who shares costs and holds a net balance.
 opaque ShareAllocations
   A list of { member, percentage, manual } entries used when explicitly overriding all shares of an item.
+opaque CentAllocations
+  A list of { member, cents, manual } entries summing to TrackedItem costCents used when overriding shares by exact integer cents.
 ```
 
 ## State
@@ -137,6 +139,46 @@ setStakeIndividual(item: Item, member: Member, percentage: Number, manual: Flag)
   then
     reverse prior Share debits on member netBalanceCents
     set or insert member's Share with percentage and manual, and redistribute the delta equally across the other non-manual Shares
+    apply new Share debits to member netBalanceCents
+    returns item
+
+setStakeByCents(item: Item, shares: CentAllocations) : returns (item: Item)
+  where item has no TrackedItem
+  then
+    refuses SPLIT_NOT_FOUND "Item cost split does not exist."
+  where TrackedItem costCents is 0
+  then
+    refuses ZERO_COST_ITEM "Cannot adjust shares on a zero-cost item."
+  where shares is empty, contains duplicate members, references unknown members, has any non-integer or negative cents, or cents do not sum to TrackedItem costCents
+  then
+    refuses INVALID_SHARES "Cent allocations must contain unique known members with non-negative integer cents summing to the item cost."
+  where inputs are valid
+  then
+    reverse prior Share debits on member netBalanceCents
+    replace item's Shares using exact full-precision percentage (cents / costCents * 100) for each member
+    apply new Share debits to member netBalanceCents
+    returns item
+
+setStakeIndividualByCents(item: Item, member: Member, cents: Number, manual: Flag) : returns (item: Item)
+  where item has no TrackedItem
+  then
+    refuses SPLIT_NOT_FOUND "Item cost split does not exist."
+  where TrackedItem costCents is 0
+  then
+    refuses ZERO_COST_ITEM "Cannot adjust shares on a zero-cost item."
+  where member is unknown
+  then
+    refuses MEMBER_NOT_FOUND "Member does not exist."
+  where cents is not an integer in [0, TrackedItem costCents]
+  then
+    refuses INVALID_SHARES "Cents must be an integer between 0 and the item cost."
+  where other non-manual Shares cannot absorb the change without leaving [0, 100] or zero other non-manual Shares exist for a nonzero change
+  then
+    refuses INSUFFICIENT_FLEXIBLE_SHARES "Not enough flexible shares remain to adjust automatically; use full override instead."
+  where inputs are valid
+  then
+    reverse prior Share debits on member netBalanceCents
+    set or insert member's Share with full-precision percentage (cents / costCents * 100) and manual, and redistribute the delta equally across the other non-manual Shares
     apply new Share debits to member netBalanceCents
     returns item
 

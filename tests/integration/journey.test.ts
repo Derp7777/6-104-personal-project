@@ -259,13 +259,13 @@ test("Full P2 user journey through assembled HTTP boundary from empty DB", async
     ).status,
   ).toBe(200);
 
-  // Alice checks notifications (Bob & Carol payments targeting Alice)
+  // Alice checks notifications (Bob & Carol payments targeting Alice) and dynamic formatted log details
   const finalOverview = await postJson(handler, "/household/overview", {}, aliceCookie);
   const finalBody = finalOverview.json as {
     overview: { balances: Array<{ member: string; netBalanceCents: number }> };
     activity: {
-      notifications: Array<{ actor: string; action: string }>;
-      entries: Array<{ action: string }>;
+      notifications: Array<{ actor: string; action: string; detail: string }>;
+      entries: Array<{ action: string; detail: string }>;
     };
   };
   expect(finalBody.overview.balances).toEqual([
@@ -273,10 +273,141 @@ test("Full P2 user journey through assembled HTTP boundary from empty DB", async
     { member: "bob", netBalanceCents: 0, active: true },
     { member: "carol", netBalanceCents: 0, active: true },
   ]);
-  // Note: Bob's payment was recorded while Alice was signed in (actor: alice, target: alice) so excluded from notifications;
-  // Carol's payment was recorded while Carol was signed in (actor: carol, target: alice) so Alice sees a notification!
-  expect(finalBody.activity.notifications.some((n) => n.actor === "carol" && n.action === "record_payment")).toBe(true);
-  expect(finalBody.activity.entries.length).toBeGreaterThan(5);
+  const carolPaymentNotif = finalBody.activity.notifications.find(
+    (n) => n.actor === "carol" && n.action === "record_payment",
+  );
+  expect(carolPaymentNotif?.detail).toBe("carol paid alice $7.50");
+  expect(finalBody.activity.entries.some((e) => e.detail.includes('Registered "Toilet Paper" ($9.00)'))).toBe(true);
+  expect(finalBody.activity.entries.some((e) => e.detail.includes('Refilled "Tissues" ($15.00)'))).toBe(true);
+
+  // Cent-exact split & override endpoints + error handling over HTTP
+  const oddRes = await postJson(
+    handler,
+    "/items/register",
+    { name: "Olive Oil", costCents: 999, fronter: "alice", location: "Pantry" },
+    aliceCookie,
+  );
+  const oddId = (oddRes.json as { item: string }).item;
+  expect(
+    (
+      await postJson(
+        handler,
+        "/stakes/adjust-cents",
+        { item: oddId, member: "carol", cents: 0, manual: true },
+        aliceCookie,
+      )
+    ).status,
+  ).toBe(200);
+  expect(
+    (
+      await postJson(
+        handler,
+        "/stakes/override-cents",
+        {
+          item: oddId,
+          shares: [
+            { member: "alice", cents: 450, manual: true },
+            { member: "bob", cents: 549, manual: true },
+            { member: "carol", cents: 0, manual: true },
+          ],
+        },
+        aliceCookie,
+      )
+    ).status,
+  ).toBe(200);
+  // All shares locked -> /stakes/adjust-cents returns 409 CONFLICT
+  expect(
+    (
+      await postJson(
+        handler,
+        "/stakes/adjust-cents",
+        { item: oddId, member: "bob", cents: 500, manual: true },
+        aliceCookie,
+      )
+    ).status,
+  ).toBe(409);
+
+  // Missing item refill/delete returns 404 NOT_FOUND; invalid payment returns 400 INVALID_REQUEST
+  expect(
+    (
+      await postJson(
+        handler,
+        "/items/refill",
+        { sourceItem: "nonexistent-id", costCents: 500, fronter: "alice" },
+        aliceCookie,
+      )
+    ).status,
+  ).toBe(404);
+  expect(
+    (
+      await postJson(
+        handler,
+        "/items/delete",
+        { item: "nonexistent-id", refund: false },
+        aliceCookie,
+      )
+    ).status,
+  ).toBe(404);
+  expect(
+    (
+      await postJson(
+        handler,
+        "/payments/record",
+        { payer: "alice", payee: "alice", amountCents: 100 },
+        aliceCookie,
+      )
+    ).status,
+  ).toBe(400);
+
+  // Member deactivate/reactivate syncs with StakePaying & blocks deactivated login
+  expect(
+    (
+      await postJson(
+        handler,
+        "/members/deactivate",
+        { account: "alice" },
+        aliceCookie,
+      )
+    ).status,
+  ).toBe(400);
+  expect(
+    (
+      await postJson(
+        handler,
+        "/members/deactivate",
+        { account: "bob" },
+        aliceCookie,
+      )
+    ).status,
+  ).toBe(200);
+  expect(
+    (
+      await postJson(
+        handler,
+        "/auth/sign-in",
+        { username: "bob", password: "password123" },
+      )
+    ).status,
+  ).toBe(403);
+  expect(
+    (
+      await postJson(
+        handler,
+        "/members/reactivate",
+        { account: "bob" },
+        aliceCookie,
+      )
+    ).status,
+  ).toBe(200);
+  expect(
+    (
+      await postJson(
+        handler,
+        "/auth/sign-in",
+        { username: "bob", password: "password123" },
+      )
+    ).status,
+  ).toBe(200);
 
   // Sign out ends session
   expect((await postJson(handler, "/auth/sign-out", {}, aliceCookie)).status).toBe(200);

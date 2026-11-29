@@ -4,6 +4,7 @@ import {
   api,
   formatCents,
   formatClientError,
+  formatPct,
   getAttr,
   parseDollarsToCents,
   type HouseholdItem,
@@ -238,7 +239,7 @@ async function handleDelete() {
             {{ s.member }}
             <small v-if="s.manual" class="lock-tag">locked</small>
           </span>
-          <span>{{ s.percentage.toFixed(1) }}% ({{ formatCents(s.shareCents) }})</span>
+          <span>{{ formatPct(s.percentage) }} ({{ formatCents(s.shareCents) }})</span>
         </li>
       </ul>
     </div>
@@ -258,7 +259,7 @@ async function handleDelete() {
           <span>Paid By</span>
           <select v-model="editFronter">
             <option value="">None (only for $0.00)</option>
-            <option v-for="b in balances" :key="b.member" :value="b.member">
+            <option v-for="b in balances.filter((m) => m.active)" :key="b.member" :value="b.member">
               {{ b.member }}
             </option>
           </select>

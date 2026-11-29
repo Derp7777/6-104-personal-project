@@ -124,12 +124,12 @@ export type CommunalItemTrackerWire = {
   };
   "/items/delete": {
     input: {
-      "item": Jsonify<AtPath<Parameters<(typeof ApplicationConceptSet.concepts)["StakePaying"]["removeSplit"]>[0], ["item"]>>;
+      "item": Jsonify<OneOf<[AtPath<Parameters<(typeof ApplicationConceptSet.concepts)["StakePaying"]["removeSplit"]>[0], ["item"]>, AtPath<Parameters<(typeof ApplicationConceptSet.concepts)["ItemTracking"]["remove"]>[0], ["item"]>, AtPath<Parameters<(typeof ApplicationConceptSet.concepts)["ItemTracking"]["_get"]>[0], ["item"]>]>>;
       "refund"?: Jsonify<AtPath<Parameters<(typeof ApplicationConceptSet.concepts)["StakePaying"]["removeSplit"]>[0], ["refund"]>>;
       "session": Jsonify<AtPath<Parameters<(typeof ApplicationConceptSet.concepts)["Sessioning"]["current"]>[0], ["session"]>>;
     };
     output: {
-      "item": Jsonify<AtPath<Parameters<(typeof ApplicationConceptSet.concepts)["StakePaying"]["removeSplit"]>[0], ["item"]>>;
+      "item": Jsonify<AtPath<Parameters<(typeof ApplicationConceptSet.concepts)["ItemTracking"]["remove"]>[0], ["item"]>>;
     };
     error: { error: AppWideError | "INVALID_INPUT" | "INVALID_LOG_ENTRY" | "ITEM_NOT_FOUND" | "SPLIT_NOT_FOUND" | "UNKNOWN_SESSION" };
   };
@@ -141,7 +141,7 @@ export type CommunalItemTrackerWire = {
       "sourceItem": Jsonify<OneOf<[AtPath<Parameters<(typeof ApplicationConceptSet.concepts)["ItemTracking"]["_get"]>[0], ["item"]>, AtPath<Parameters<(typeof ApplicationConceptSet.concepts)["StakePaying"]["duplicateSplit"]>[0], ["sourceItem"]>]>>;
     };
     output: {
-      "item": Jsonify<AtPath<Awaited<ReturnType<(typeof ApplicationConceptSet.concepts)["ItemTracking"]["register"]>>, ["item"]>>;
+      "item": Jsonify<AtPath<Parameters<(typeof ApplicationConceptSet.concepts)["StakePaying"]["duplicateSplit"]>[0], ["newItem"]>>;
     };
     error: { error: AppWideError | "INVALID_ATTRIBUTE_KEY" | "INVALID_COST" | "INVALID_FRONTER" | "INVALID_INPUT" | "INVALID_ITEM_NAME" | "INVALID_LOG_ENTRY" | "ITEM_NOT_FOUND" | "SPLIT_EXISTS" | "SPLIT_NOT_FOUND" | "UNKNOWN_SESSION" };
   };
@@ -155,7 +155,7 @@ export type CommunalItemTrackerWire = {
       "session": Jsonify<AtPath<Parameters<(typeof ApplicationConceptSet.concepts)["Sessioning"]["current"]>[0], ["session"]>>;
     };
     output: {
-      "item": Jsonify<AtPath<Awaited<ReturnType<(typeof ApplicationConceptSet.concepts)["ItemTracking"]["register"]>>, ["item"]>>;
+      "item": Jsonify<AtPath<Parameters<(typeof ApplicationConceptSet.concepts)["ItemTracking"]["setAttribute"]>[0], ["item"]>>;
     };
     error: { error: AppWideError | "INVALID_ATTRIBUTE_KEY" | "INVALID_COST" | "INVALID_FRONTER" | "INVALID_INPUT" | "INVALID_ITEM_NAME" | "INVALID_LOG_ENTRY" | "ITEM_NOT_FOUND" | "NO_ACTIVE_MEMBERS" | "SPLIT_EXISTS" | "UNKNOWN_SESSION" };
   };
@@ -172,10 +172,10 @@ export type CommunalItemTrackerWire = {
   };
   "/items/set-attribute": {
     input: {
-      "item": Jsonify<AtPath<Parameters<(typeof ApplicationConceptSet.concepts)["ItemTracking"]["setAttribute"]>[0], ["item"]>>;
-      "key": Jsonify<AtPath<Parameters<(typeof ApplicationConceptSet.concepts)["ItemTracking"]["setAttribute"]>[0], ["key"]>>;
+      "item": Jsonify<OneOf<[AtPath<Parameters<(typeof ApplicationConceptSet.concepts)["ItemTracking"]["_get"]>[0], ["item"]>, AtPath<Parameters<(typeof ApplicationConceptSet.concepts)["ItemTracking"]["setAttribute"]>[0], ["item"]>]>>;
+      "key": Jsonify<OneOf<[AtPath<Parameters<(typeof ApplicationConceptSet.computations)["formatAttributeLogDetail"]["fn"]>[0], ["key"]>, AtPath<Parameters<(typeof ApplicationConceptSet.concepts)["ItemTracking"]["setAttribute"]>[0], ["key"]>]>>;
       "session": Jsonify<AtPath<Parameters<(typeof ApplicationConceptSet.concepts)["Sessioning"]["current"]>[0], ["session"]>>;
-      "value": Jsonify<AtPath<Parameters<(typeof ApplicationConceptSet.concepts)["ItemTracking"]["setAttribute"]>[0], ["value"]>>;
+      "value": Jsonify<OneOf<[AtPath<Parameters<(typeof ApplicationConceptSet.computations)["formatAttributeLogDetail"]["fn"]>[0], ["value"]>, AtPath<Parameters<(typeof ApplicationConceptSet.concepts)["ItemTracking"]["setAttribute"]>[0], ["value"]>]>>;
     };
     output: {
       "item": Jsonify<AtPath<Parameters<(typeof ApplicationConceptSet.concepts)["ItemTracking"]["setAttribute"]>[0], ["item"]>>;
@@ -186,14 +186,14 @@ export type CommunalItemTrackerWire = {
     input: {
       "costCents": Jsonify<AtPath<Parameters<(typeof ApplicationConceptSet.concepts)["StakePaying"]["updateCost"]>[0], ["costCents"]>>;
       "fronter"?: Jsonify<AtPath<Parameters<(typeof ApplicationConceptSet.concepts)["StakePaying"]["updateCost"]>[0], ["fronter"]>>;
-      "item": Jsonify<OneOf<[AtPath<Parameters<(typeof ApplicationConceptSet.concepts)["ItemTracking"]["rename"]>[0], ["item"]>, AtPath<Parameters<(typeof ApplicationConceptSet.concepts)["ItemTracking"]["setAttribute"]>[0], ["item"]>]>>;
+      "item": Jsonify<OneOf<[AtPath<Parameters<(typeof ApplicationConceptSet.concepts)["ItemTracking"]["rename"]>[0], ["item"]>, AtPath<Parameters<(typeof ApplicationConceptSet.concepts)["ItemTracking"]["setAttribute"]>[0], ["item"]>, AtPath<Parameters<(typeof ApplicationConceptSet.concepts)["StakePaying"]["updateCost"]>[0], ["item"]>]>>;
       "location": Jsonify<AtPath<Parameters<(typeof ApplicationConceptSet.concepts)["ItemTracking"]["setAttribute"]>[0], ["value"]>>;
       "name": Jsonify<AtPath<Parameters<(typeof ApplicationConceptSet.concepts)["ItemTracking"]["rename"]>[0], ["name"]>>;
       "needsRefill": Jsonify<AtPath<Parameters<(typeof ApplicationConceptSet.concepts)["ItemTracking"]["setAttribute"]>[0], ["value"]>>;
       "session": Jsonify<AtPath<Parameters<(typeof ApplicationConceptSet.concepts)["Sessioning"]["current"]>[0], ["session"]>>;
     };
     output: {
-      "item": Jsonify<AtPath<Parameters<(typeof ApplicationConceptSet.concepts)["ItemTracking"]["rename"]>[0], ["item"]>>;
+      "item": Jsonify<AtPath<Parameters<(typeof ApplicationConceptSet.concepts)["StakePaying"]["updateCost"]>[0], ["item"]>>;
     };
     error: { error: AppWideError | "INVALID_ATTRIBUTE_KEY" | "INVALID_COST" | "INVALID_FRONTER" | "INVALID_INPUT" | "INVALID_ITEM_NAME" | "INVALID_LOG_ENTRY" | "ITEM_NOT_FOUND" | "SPLIT_NOT_FOUND" | "UNKNOWN_SESSION" };
   };
@@ -222,10 +222,30 @@ export type CommunalItemTrackerWire = {
     };
     error: { error: AppWideError | "INVALID_INPUT" | "UNKNOWN_SESSION" };
   };
+  "/members/deactivate": {
+    input: {
+      "account": Jsonify<OneOf<[AtPath<Parameters<(typeof ApplicationConceptSet.concepts)["Authenticating"]["deactivate"]>[0], ["account"]>, AtPath<Parameters<(typeof ApplicationConceptSet.computations)["checkSameMember"]["fn"]>[0], ["member"]>]>>;
+      "session": Jsonify<AtPath<Parameters<(typeof ApplicationConceptSet.concepts)["Sessioning"]["current"]>[0], ["session"]>>;
+    };
+    output: {
+      "account": Jsonify<AtPath<Parameters<(typeof ApplicationConceptSet.concepts)["Authenticating"]["deactivate"]>[0], ["account"]>>;
+    };
+    error: { error: AppWideError | "ACCOUNT_NOT_FOUND" | "ALREADY_INACTIVE" | "CANNOT_DEACTIVATE_SELF" | "INVALID_INPUT" | "INVALID_LOG_ENTRY" | "MEMBER_NOT_FOUND" | "UNKNOWN_SESSION" };
+  };
+  "/members/reactivate": {
+    input: {
+      "account": Jsonify<AtPath<Parameters<(typeof ApplicationConceptSet.concepts)["Authenticating"]["reactivate"]>[0], ["account"]>>;
+      "session": Jsonify<AtPath<Parameters<(typeof ApplicationConceptSet.concepts)["Sessioning"]["current"]>[0], ["session"]>>;
+    };
+    output: {
+      "account": Jsonify<AtPath<Parameters<(typeof ApplicationConceptSet.concepts)["Authenticating"]["reactivate"]>[0], ["account"]>>;
+    };
+    error: { error: AppWideError | "ACCOUNT_NOT_FOUND" | "ALREADY_ACTIVE" | "INVALID_INPUT" | "INVALID_LOG_ENTRY" | "MEMBER_NOT_FOUND" | "UNKNOWN_SESSION" };
+  };
   "/payments/record": {
     input: {
       "amountCents": Jsonify<AtPath<Parameters<(typeof ApplicationConceptSet.concepts)["StakePaying"]["recordPayment"]>[0], ["amountCents"]>>;
-      "payee": Jsonify<OneOf<[AtPath<Parameters<(typeof ApplicationConceptSet.concepts)["StakePaying"]["recordPayment"]>[0], ["payee"]>, AtPath<Parameters<(typeof ApplicationConceptSet.concepts)["Logging"]["record"]>[0], ["target"]>]>>;
+      "payee": Jsonify<AtPath<Parameters<(typeof ApplicationConceptSet.concepts)["StakePaying"]["recordPayment"]>[0], ["payee"]>>;
       "payer": Jsonify<AtPath<Parameters<(typeof ApplicationConceptSet.concepts)["StakePaying"]["recordPayment"]>[0], ["payer"]>>;
       "session": Jsonify<AtPath<Parameters<(typeof ApplicationConceptSet.concepts)["Sessioning"]["current"]>[0], ["session"]>>;
     };
@@ -247,6 +267,19 @@ export type CommunalItemTrackerWire = {
     };
     error: { error: AppWideError | "INSUFFICIENT_FLEXIBLE_SHARES" | "INVALID_INPUT" | "INVALID_LOG_ENTRY" | "INVALID_SHARES" | "MEMBER_NOT_FOUND" | "SPLIT_NOT_FOUND" | "UNKNOWN_SESSION" | "ZERO_COST_ITEM" };
   };
+  "/stakes/adjust-cents": {
+    input: {
+      "cents": Jsonify<AtPath<Parameters<(typeof ApplicationConceptSet.concepts)["StakePaying"]["setStakeIndividualByCents"]>[0], ["cents"]>>;
+      "item": Jsonify<AtPath<Parameters<(typeof ApplicationConceptSet.concepts)["StakePaying"]["setStakeIndividualByCents"]>[0], ["item"]>>;
+      "manual"?: Jsonify<AtPath<Parameters<(typeof ApplicationConceptSet.concepts)["StakePaying"]["setStakeIndividualByCents"]>[0], ["manual"]>>;
+      "member": Jsonify<AtPath<Parameters<(typeof ApplicationConceptSet.concepts)["StakePaying"]["setStakeIndividualByCents"]>[0], ["member"]>>;
+      "session": Jsonify<AtPath<Parameters<(typeof ApplicationConceptSet.concepts)["Sessioning"]["current"]>[0], ["session"]>>;
+    };
+    output: {
+      "item": Jsonify<AtPath<Parameters<(typeof ApplicationConceptSet.concepts)["StakePaying"]["setStakeIndividualByCents"]>[0], ["item"]>>;
+    };
+    error: { error: AppWideError | "INSUFFICIENT_FLEXIBLE_SHARES" | "INVALID_INPUT" | "INVALID_LOG_ENTRY" | "INVALID_SHARES" | "MEMBER_NOT_FOUND" | "SPLIT_NOT_FOUND" | "UNKNOWN_SESSION" | "ZERO_COST_ITEM" };
+  };
   "/stakes/override": {
     input: {
       "item": Jsonify<AtPath<Parameters<(typeof ApplicationConceptSet.concepts)["StakePaying"]["setStake"]>[0], ["item"]>>;
@@ -255,6 +288,17 @@ export type CommunalItemTrackerWire = {
     };
     output: {
       "item": Jsonify<AtPath<Parameters<(typeof ApplicationConceptSet.concepts)["StakePaying"]["setStake"]>[0], ["item"]>>;
+    };
+    error: { error: AppWideError | "INVALID_INPUT" | "INVALID_LOG_ENTRY" | "INVALID_SHARES" | "SPLIT_NOT_FOUND" | "UNKNOWN_SESSION" | "ZERO_COST_ITEM" };
+  };
+  "/stakes/override-cents": {
+    input: {
+      "item": Jsonify<AtPath<Parameters<(typeof ApplicationConceptSet.concepts)["StakePaying"]["setStakeByCents"]>[0], ["item"]>>;
+      "session": Jsonify<AtPath<Parameters<(typeof ApplicationConceptSet.concepts)["Sessioning"]["current"]>[0], ["session"]>>;
+      "shares": Jsonify<AtPath<Parameters<(typeof ApplicationConceptSet.concepts)["StakePaying"]["setStakeByCents"]>[0], ["shares"]>>;
+    };
+    output: {
+      "item": Jsonify<AtPath<Parameters<(typeof ApplicationConceptSet.concepts)["StakePaying"]["setStakeByCents"]>[0], ["item"]>>;
     };
     error: { error: AppWideError | "INVALID_INPUT" | "INVALID_LOG_ENTRY" | "INVALID_SHARES" | "SPLIT_NOT_FOUND" | "UNKNOWN_SESSION" | "ZERO_COST_ITEM" };
   };
@@ -362,11 +406,11 @@ export type CommunalItemTrackerWireHttp = {
   };
   "/items/delete": {
     input: {
-      "item": Jsonify<AtPath<Parameters<(typeof ApplicationConceptSet.concepts)["StakePaying"]["removeSplit"]>[0], ["item"]>>;
+      "item": Jsonify<OneOf<[AtPath<Parameters<(typeof ApplicationConceptSet.concepts)["StakePaying"]["removeSplit"]>[0], ["item"]>, AtPath<Parameters<(typeof ApplicationConceptSet.concepts)["ItemTracking"]["remove"]>[0], ["item"]>, AtPath<Parameters<(typeof ApplicationConceptSet.concepts)["ItemTracking"]["_get"]>[0], ["item"]>]>>;
       "refund"?: Jsonify<AtPath<Parameters<(typeof ApplicationConceptSet.concepts)["StakePaying"]["removeSplit"]>[0], ["refund"]>>;
     };
     output: {
-      "item": Jsonify<AtPath<Parameters<(typeof ApplicationConceptSet.concepts)["StakePaying"]["removeSplit"]>[0], ["item"]>>;
+      "item": Jsonify<AtPath<Parameters<(typeof ApplicationConceptSet.concepts)["ItemTracking"]["remove"]>[0], ["item"]>>;
     };
     error: { error: HttpAppWideError | "INVALID_REQUEST" | "NOT_FOUND" | "UNAUTHORIZED" };
   };
@@ -377,7 +421,7 @@ export type CommunalItemTrackerWireHttp = {
       "sourceItem": Jsonify<OneOf<[AtPath<Parameters<(typeof ApplicationConceptSet.concepts)["ItemTracking"]["_get"]>[0], ["item"]>, AtPath<Parameters<(typeof ApplicationConceptSet.concepts)["StakePaying"]["duplicateSplit"]>[0], ["sourceItem"]>]>>;
     };
     output: {
-      "item": Jsonify<AtPath<Awaited<ReturnType<(typeof ApplicationConceptSet.concepts)["ItemTracking"]["register"]>>, ["item"]>>;
+      "item": Jsonify<AtPath<Parameters<(typeof ApplicationConceptSet.concepts)["StakePaying"]["duplicateSplit"]>[0], ["newItem"]>>;
     };
     error: { error: HttpAppWideError | "CONFLICT" | "INVALID_REQUEST" | "NOT_FOUND" | "UNAUTHORIZED" };
   };
@@ -390,7 +434,7 @@ export type CommunalItemTrackerWireHttp = {
       "needsRefill"?: Jsonify<AtPath<Parameters<(typeof ApplicationConceptSet.concepts)["ItemTracking"]["setAttribute"]>[0], ["value"]>>;
     };
     output: {
-      "item": Jsonify<AtPath<Awaited<ReturnType<(typeof ApplicationConceptSet.concepts)["ItemTracking"]["register"]>>, ["item"]>>;
+      "item": Jsonify<AtPath<Parameters<(typeof ApplicationConceptSet.concepts)["ItemTracking"]["setAttribute"]>[0], ["item"]>>;
     };
     error: { error: HttpAppWideError | "CONFLICT" | "INVALID_REQUEST" | "NOT_FOUND" | "UNAUTHORIZED" };
   };
@@ -406,9 +450,9 @@ export type CommunalItemTrackerWireHttp = {
   };
   "/items/set-attribute": {
     input: {
-      "item": Jsonify<AtPath<Parameters<(typeof ApplicationConceptSet.concepts)["ItemTracking"]["setAttribute"]>[0], ["item"]>>;
-      "key": Jsonify<AtPath<Parameters<(typeof ApplicationConceptSet.concepts)["ItemTracking"]["setAttribute"]>[0], ["key"]>>;
-      "value": Jsonify<AtPath<Parameters<(typeof ApplicationConceptSet.concepts)["ItemTracking"]["setAttribute"]>[0], ["value"]>>;
+      "item": Jsonify<OneOf<[AtPath<Parameters<(typeof ApplicationConceptSet.concepts)["ItemTracking"]["_get"]>[0], ["item"]>, AtPath<Parameters<(typeof ApplicationConceptSet.concepts)["ItemTracking"]["setAttribute"]>[0], ["item"]>]>>;
+      "key": Jsonify<OneOf<[AtPath<Parameters<(typeof ApplicationConceptSet.computations)["formatAttributeLogDetail"]["fn"]>[0], ["key"]>, AtPath<Parameters<(typeof ApplicationConceptSet.concepts)["ItemTracking"]["setAttribute"]>[0], ["key"]>]>>;
+      "value": Jsonify<OneOf<[AtPath<Parameters<(typeof ApplicationConceptSet.computations)["formatAttributeLogDetail"]["fn"]>[0], ["value"]>, AtPath<Parameters<(typeof ApplicationConceptSet.concepts)["ItemTracking"]["setAttribute"]>[0], ["value"]>]>>;
     };
     output: {
       "item": Jsonify<AtPath<Parameters<(typeof ApplicationConceptSet.concepts)["ItemTracking"]["setAttribute"]>[0], ["item"]>>;
@@ -419,13 +463,13 @@ export type CommunalItemTrackerWireHttp = {
     input: {
       "costCents": Jsonify<AtPath<Parameters<(typeof ApplicationConceptSet.concepts)["StakePaying"]["updateCost"]>[0], ["costCents"]>>;
       "fronter"?: Jsonify<AtPath<Parameters<(typeof ApplicationConceptSet.concepts)["StakePaying"]["updateCost"]>[0], ["fronter"]>>;
-      "item": Jsonify<OneOf<[AtPath<Parameters<(typeof ApplicationConceptSet.concepts)["ItemTracking"]["rename"]>[0], ["item"]>, AtPath<Parameters<(typeof ApplicationConceptSet.concepts)["ItemTracking"]["setAttribute"]>[0], ["item"]>]>>;
+      "item": Jsonify<OneOf<[AtPath<Parameters<(typeof ApplicationConceptSet.concepts)["ItemTracking"]["rename"]>[0], ["item"]>, AtPath<Parameters<(typeof ApplicationConceptSet.concepts)["ItemTracking"]["setAttribute"]>[0], ["item"]>, AtPath<Parameters<(typeof ApplicationConceptSet.concepts)["StakePaying"]["updateCost"]>[0], ["item"]>]>>;
       "location": Jsonify<AtPath<Parameters<(typeof ApplicationConceptSet.concepts)["ItemTracking"]["setAttribute"]>[0], ["value"]>>;
       "name": Jsonify<AtPath<Parameters<(typeof ApplicationConceptSet.concepts)["ItemTracking"]["rename"]>[0], ["name"]>>;
       "needsRefill": Jsonify<AtPath<Parameters<(typeof ApplicationConceptSet.concepts)["ItemTracking"]["setAttribute"]>[0], ["value"]>>;
     };
     output: {
-      "item": Jsonify<AtPath<Parameters<(typeof ApplicationConceptSet.concepts)["ItemTracking"]["rename"]>[0], ["item"]>>;
+      "item": Jsonify<AtPath<Parameters<(typeof ApplicationConceptSet.concepts)["StakePaying"]["updateCost"]>[0], ["item"]>>;
     };
     error: { error: HttpAppWideError | "INVALID_REQUEST" | "NOT_FOUND" | "UNAUTHORIZED" };
   };
@@ -452,10 +496,28 @@ export type CommunalItemTrackerWireHttp = {
     };
     error: { error: HttpAppWideError | "INVALID_REQUEST" | "UNAUTHORIZED" };
   };
+  "/members/deactivate": {
+    input: {
+      "account": Jsonify<OneOf<[AtPath<Parameters<(typeof ApplicationConceptSet.concepts)["Authenticating"]["deactivate"]>[0], ["account"]>, AtPath<Parameters<(typeof ApplicationConceptSet.computations)["checkSameMember"]["fn"]>[0], ["member"]>]>>;
+    };
+    output: {
+      "account": Jsonify<AtPath<Parameters<(typeof ApplicationConceptSet.concepts)["Authenticating"]["deactivate"]>[0], ["account"]>>;
+    };
+    error: { error: HttpAppWideError | "CONFLICT" | "INVALID_REQUEST" | "NOT_FOUND" | "UNAUTHORIZED" };
+  };
+  "/members/reactivate": {
+    input: {
+      "account": Jsonify<AtPath<Parameters<(typeof ApplicationConceptSet.concepts)["Authenticating"]["reactivate"]>[0], ["account"]>>;
+    };
+    output: {
+      "account": Jsonify<AtPath<Parameters<(typeof ApplicationConceptSet.concepts)["Authenticating"]["reactivate"]>[0], ["account"]>>;
+    };
+    error: { error: HttpAppWideError | "CONFLICT" | "INVALID_REQUEST" | "NOT_FOUND" | "UNAUTHORIZED" };
+  };
   "/payments/record": {
     input: {
       "amountCents": Jsonify<AtPath<Parameters<(typeof ApplicationConceptSet.concepts)["StakePaying"]["recordPayment"]>[0], ["amountCents"]>>;
-      "payee": Jsonify<OneOf<[AtPath<Parameters<(typeof ApplicationConceptSet.concepts)["StakePaying"]["recordPayment"]>[0], ["payee"]>, AtPath<Parameters<(typeof ApplicationConceptSet.concepts)["Logging"]["record"]>[0], ["target"]>]>>;
+      "payee": Jsonify<AtPath<Parameters<(typeof ApplicationConceptSet.concepts)["StakePaying"]["recordPayment"]>[0], ["payee"]>>;
       "payer": Jsonify<AtPath<Parameters<(typeof ApplicationConceptSet.concepts)["StakePaying"]["recordPayment"]>[0], ["payer"]>>;
     };
     output: {
@@ -475,6 +537,18 @@ export type CommunalItemTrackerWireHttp = {
     };
     error: { error: HttpAppWideError | "CONFLICT" | "INVALID_REQUEST" | "NOT_FOUND" | "UNAUTHORIZED" };
   };
+  "/stakes/adjust-cents": {
+    input: {
+      "cents": Jsonify<AtPath<Parameters<(typeof ApplicationConceptSet.concepts)["StakePaying"]["setStakeIndividualByCents"]>[0], ["cents"]>>;
+      "item": Jsonify<AtPath<Parameters<(typeof ApplicationConceptSet.concepts)["StakePaying"]["setStakeIndividualByCents"]>[0], ["item"]>>;
+      "manual"?: Jsonify<AtPath<Parameters<(typeof ApplicationConceptSet.concepts)["StakePaying"]["setStakeIndividualByCents"]>[0], ["manual"]>>;
+      "member": Jsonify<AtPath<Parameters<(typeof ApplicationConceptSet.concepts)["StakePaying"]["setStakeIndividualByCents"]>[0], ["member"]>>;
+    };
+    output: {
+      "item": Jsonify<AtPath<Parameters<(typeof ApplicationConceptSet.concepts)["StakePaying"]["setStakeIndividualByCents"]>[0], ["item"]>>;
+    };
+    error: { error: HttpAppWideError | "CONFLICT" | "INVALID_REQUEST" | "NOT_FOUND" | "UNAUTHORIZED" };
+  };
   "/stakes/override": {
     input: {
       "item": Jsonify<AtPath<Parameters<(typeof ApplicationConceptSet.concepts)["StakePaying"]["setStake"]>[0], ["item"]>>;
@@ -482,6 +556,16 @@ export type CommunalItemTrackerWireHttp = {
     };
     output: {
       "item": Jsonify<AtPath<Parameters<(typeof ApplicationConceptSet.concepts)["StakePaying"]["setStake"]>[0], ["item"]>>;
+    };
+    error: { error: HttpAppWideError | "INVALID_REQUEST" | "NOT_FOUND" | "UNAUTHORIZED" };
+  };
+  "/stakes/override-cents": {
+    input: {
+      "item": Jsonify<AtPath<Parameters<(typeof ApplicationConceptSet.concepts)["StakePaying"]["setStakeByCents"]>[0], ["item"]>>;
+      "shares": Jsonify<AtPath<Parameters<(typeof ApplicationConceptSet.concepts)["StakePaying"]["setStakeByCents"]>[0], ["shares"]>>;
+    };
+    output: {
+      "item": Jsonify<AtPath<Parameters<(typeof ApplicationConceptSet.concepts)["StakePaying"]["setStakeByCents"]>[0], ["item"]>>;
     };
     error: { error: HttpAppWideError | "INVALID_REQUEST" | "NOT_FOUND" | "UNAUTHORIZED" };
   };

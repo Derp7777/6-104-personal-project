@@ -64,6 +64,12 @@ export const sessionOnlyInput = validator(
   "session must be a string or absent cookie",
 );
 
+export const sessionAccountInput = validator(
+  (value) =>
+    hasOnly(value, ["session", "account"]) && fromCookie(value) && isNonEmptyId(value.account),
+  "session and account must be valid",
+);
+
 export const issuedSessionOutput = validator(
   (value) =>
     hasOnly(value, ["account", "session", "expiresAt"]) &&
@@ -92,6 +98,11 @@ export const alreadyInitializedError: EndpointValidator = (value) =>
   value === "ALREADY_INITIALIZED"
     ? { ok: true }
     : { ok: false, detail: "error must be ALREADY_INITIALIZED" };
+
+export const cannotDeactivateSelfError: EndpointValidator = (value) =>
+  value === "CANNOT_DEACTIVATE_SELF"
+    ? { ok: true }
+    : { ok: false, detail: "error must be CANNOT_DEACTIVATE_SELF" };
 
 export const itemOutput = validator(
   (value) => hasOnly(value, ["item"]) && typeof value.item === "string",
@@ -142,6 +153,7 @@ export const setAttributeInput = validator(
     fromCookie(value) &&
     isNonEmptyId(value.item) &&
     isShortString(value.key, 64) &&
+    (value.key as string).trim().length > 0 &&
     isShortString(value.value, 512),
   "invalid attribute payload",
 );
@@ -151,7 +163,8 @@ export const removeAttributeInput = validator(
     hasOnly(value, ["session", "item", "key"]) &&
     fromCookie(value) &&
     isNonEmptyId(value.item) &&
-    isShortString(value.key, 64),
+    isShortString(value.key, 64) &&
+    (value.key as string).trim().length > 0,
   "invalid attribute removal payload",
 );
 
@@ -188,6 +201,17 @@ export const adjustStakeInput = validator(
   "invalid stake adjustment payload",
 );
 
+export const adjustStakeCentsInput = validator(
+  (value) =>
+    hasOnly(value, ["session", "item", "member", "cents", "manual"]) &&
+    fromCookie(value) &&
+    isNonEmptyId(value.item) &&
+    isNonEmptyId(value.member) &&
+    isNonNegInt(value.cents) &&
+    typeof value.manual === "boolean",
+  "invalid cent stake adjustment payload",
+);
+
 export const overrideStakeInput = validator(
   (value) =>
     hasOnly(value, ["session", "item", "shares"]) &&
@@ -205,6 +229,24 @@ export const overrideStakeInput = validator(
         typeof s.manual === "boolean",
     ),
   "invalid stake override payload",
+);
+
+export const overrideStakeCentsInput = validator(
+  (value) =>
+    hasOnly(value, ["session", "item", "shares"]) &&
+    fromCookie(value) &&
+    isNonEmptyId(value.item) &&
+    Array.isArray(value.shares) &&
+    value.shares.length > 0 &&
+    value.shares.every(
+      (s) =>
+        isRecord(s) &&
+        hasOnly(s, ["member", "cents", "manual"]) &&
+        isNonEmptyId(s.member) &&
+        isNonNegInt(s.cents) &&
+        typeof s.manual === "boolean",
+    ),
+  "invalid cent stake override payload",
 );
 
 export const recordPaymentInput = validator(

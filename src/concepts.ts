@@ -5,12 +5,89 @@ import { logging } from "./concepts/logging/Logging.registry.ts";
 import { sessioning } from "./concepts/sessioning/Sessioning.registry.ts";
 import { stakePaying } from "./concepts/stake-paying/StakePaying.registry.ts";
 
-export const applicationConceptSet = conceptSet({
-  Authenticating: authenticating,
-  Sessioning: sessioning,
-  ItemTracking: itemTracking,
-  StakePaying: stakePaying,
-  Logging: logging,
-});
+export const applicationConceptSet = conceptSet(
+  {
+    Authenticating: authenticating,
+    Sessioning: sessioning,
+    ItemTracking: itemTracking,
+    StakePaying: stakePaying,
+    Logging: logging,
+  },
+  {
+    formatItemLogDetail: ({
+      verb,
+      name,
+      costCents,
+    }: {
+      verb: string;
+      name: string;
+      costCents: number;
+    }): string => `${verb} "${name}" ($${(costCents / 100).toFixed(2)})`,
 
-export const { concepts } = applicationConceptSet;
+    formatAttributeLogDetail: ({
+      verb,
+      itemName,
+      key,
+      value,
+    }: {
+      verb: string;
+      itemName: string;
+      key: string;
+      value: string;
+    }): string =>
+      value.length > 0
+        ? `${verb} ${key} = "${value}" on "${itemName}"`
+        : `${verb} ${key} on "${itemName}"`,
+
+    formatStakePercentLogDetail: ({
+      itemName,
+      member,
+      percentage,
+    }: {
+      itemName: string;
+      member: string;
+      percentage: number;
+    }): string => `Set ${member}'s share on "${itemName}" to ${percentage.toFixed(1)}%`,
+
+    formatStakeCentsLogDetail: ({
+      itemName,
+      member,
+      cents,
+    }: {
+      itemName: string;
+      member: string;
+      cents: number;
+    }): string => `Set ${member}'s share on "${itemName}" to $${(cents / 100).toFixed(2)}`,
+
+    formatOverrideLogDetail: ({ itemName }: { itemName: string }): string =>
+      `Overrode full stake split for "${itemName}"`,
+
+    formatPaymentLogDetail: ({
+      payer,
+      payee,
+      amountCents,
+    }: {
+      payer: string;
+      payee: string;
+      amountCents: number;
+    }): string => `${payer} paid ${payee} $${(amountCents / 100).toFixed(2)}`,
+
+    formatMemberStatusLogDetail: ({
+      verb,
+      member,
+    }: {
+      verb: string;
+      member: string;
+    }): string => `${verb} housemate ${member}`,
+
+    checkSameMember: ({
+      actor,
+      member,
+    }: {
+      actor: string;
+      member: string;
+    }): { same: boolean } => ({ same: actor === member }),
+  },
+);
+
+export const { concepts, computations } = applicationConceptSet;

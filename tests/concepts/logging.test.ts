@@ -49,6 +49,19 @@ test("Logging operational principle: append-only order and target filtering", as
   expect(forBob[0]?.actor).toBe("alice");
   expect(forBob[0]?.detail).toContain("Tissues");
 
+  // _listRecent limit bounds returned entries
+  await logging.record({
+    actor: "carol",
+    action: "record_payment",
+    detail: "carol paid alice $5.00",
+    occurredAt: new Date("2026-11-01T12:00:00.000Z"),
+    target: "alice",
+  });
+  const limited = await logging._listRecent({ limit: 2 });
+  expect(limited.length).toBe(2);
+  expect(limited[0]?.actor).toBe("carol");
+  expect(limited[1]?.actor).toBe("alice");
+
   await expect(
     logging.record({
       actor: "alice",

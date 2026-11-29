@@ -1,19 +1,51 @@
-- [Problem Statement](design_document.md#problem-statement)
-  - [DOMAIN: Communal living](design_document.md#domain-communal-living)
-  - [BAD SITUATIONS](design_document.md#bad-situations)
-    - [Confusion over item status](design_document.md#confusion-over-item-status)
-    - [Immaterial responsibility](design_document.md#immaterial-responsibility)
-    - [Accounting fatigue](design_document.md#accounting-fatigue)
-  - [WORKAROUNDS AND COMPARABLES](design_document.md#workarounds-and-comparables)
-  - [CORROBORATION](design_document.md#corroboration)
-  - [SOLUTION SKETCH](design_document.md#solution-sketch)
-    - [CONCEPT: Stakepaying](design_document.md#concept-stakepaying)
-- [Application Pitch](design_document.md#application-pitch)
-  - [Communal Item Tracker](design_document.md#communal-item-tracker)
-    - [Key Features](design_document.md#key-features)
-- [Concept Design](design_document.md#concept-design)
-  - [ItemTracking](design_document.md#ItemTracking)
-  - [UserData](design_document.md#UserData)
-  - [StakePaying](design_document.md#StakePaying)
+# Communal Item Tracker
+
+Shared household inventory and stake-based cost splitting built with `@mit-sdg/sync-engine`, Bun, Vue 3, and MongoDB.
+
+## Prerequisites
+
+- [Bun](https://bun.sh/) (`1.4.5`, matching `packageManager` in `package.json`)
+- Containerized MongoDB (`podman` + `podman compose`, or a reachable `MongoDB 8.0` instance)
+
+## Setup
+
+1. Install backend and frontend dependencies:
+   ```sh
+   bun install
+   bun install --cwd frontend
+   ```
+2. Create `.env` from `.env.example` (never commit `.env`):
+   ```sh
+   cp .env.example .env
+   ```
+3. Start MongoDB (on host with Podman):
+   ```sh
+   bun run db:up
+   ```
+
+## Running the Application
+
+- **Development** (MongoDB + Bun backend on `127.0.0.1:3000` + Vite dev server on `http://localhost:5173`):
+  ```sh
+  bun run dev
+  ```
+- **Production preview** (builds `frontend/dist` and serves `/api/*`, `/health`, and SPA assets on `http://127.0.0.1:3000`):
+  ```sh
+  bun run preview
+  ```
+
+## Checks & Tests
+
+- `bun run check:design` — form-check authored files in `design/`.
+- `bun run generate` — regenerate `generated/` wire contracts and spec read-back.
+- `bun run check` — verify concept specs, assembly, generated artifacts, and backend TypeScript (`tsc --noEmit`).
+- `bun run test:memory` — run all `bun:test` unit and HTTP integration tests against an ephemeral `MongoMemoryServer` (no external DB required).
+- `bun run test` — run tests against `MONGODB_URL` (`bun run db:up` first).
+- `bun run --cwd frontend type-check` — typecheck Vue 3 frontend (`vue-tsc`).
+- `bun run build` — build production frontend bundle (`vite build`).
+
+## Design & Documentation
+
+- [Design Document](design_document.md) (P1 problem framing, solution sketch, initial concept design, and user journey)
 - [UI Mockup](ui-mockup.pdf)
-- [User Journey](design_document.md#user-journey)
+- [Application Design Specs](design/types.md) (`design/concepts/*.md`, `design/compositions/*.md`)

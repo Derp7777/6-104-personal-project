@@ -1,19 +1,36 @@
 import type { EndpointValidator } from "@mit-sdg/sync-engine/boundary";
 import { endpoint, receive, respond } from "@mit-sdg/sync-engine/boundary";
-import { each, form, former, no, now, reaction, when, where, whether } from "@mit-sdg/sync-engine/language";
-import { concepts } from "../concepts.ts";
 import {
+  compute,
+  each,
+  earlier,
+  form,
+  former,
+  no,
+  now,
+  reaction,
+  when,
+  where,
+  whether,
+} from "@mit-sdg/sync-engine/language";
+import { computations, concepts } from "../concepts.ts";
+import {
+  accountOutput,
   activityOutput,
+  adjustStakeCentsInput,
   adjustStakeInput,
+  cannotDeactivateSelfError,
   deleteItemInput,
   itemOutput,
   okOutput,
   overviewOutput,
+  overrideStakeCentsInput,
   overrideStakeInput,
   recordPaymentInput,
   refillItemInput,
   registerItemInput,
   removeAttributeInput,
+  sessionAccountInput,
   sessionOnlyInput,
   setAttributeInput,
   updateItemInput,
@@ -28,6 +45,62 @@ const SyncMemberOnRegister = reaction(({ account }) =>
   when(Authenticating.register({}).responds({ account })).then(
     StakePaying.addMember({ member: account }),
   ),
+);
+
+const SyncMemberActiveOnDeactivate = reaction(({ account }) =>
+  when(Authenticating.deactivate({}).responds({ account })).then(
+    StakePaying.setMemberActive({ member: account, active: false }),
+  ),
+);
+
+const SyncMemberActiveOnReactivate = reaction(({ account }) =>
+  when(Authenticating.reactivate({}).responds({ account })).then(
+    StakePaying.setMemberActive({ member: account, active: true }),
+  ),
+);
+
+const LogMemberDeactivated = reaction(({ account, actor, detail, occurredAt }) =>
+  when(Authenticating.deactivate({}).responds({ account }))
+    .where(
+      now(occurredAt),
+      earlier(Sessioning.current, {}, { subject: actor }),
+      compute(
+        computations.formatMemberStatusLogDetail,
+        { verb: "Deactivated", member: account },
+        detail,
+      ),
+    )
+    .then(
+      Logging.record({
+        actor,
+        action: "deactivate_member",
+        detail,
+        occurredAt,
+        target: account,
+      }),
+    ),
+);
+
+const LogMemberReactivated = reaction(({ account, actor, detail, occurredAt }) =>
+  when(Authenticating.reactivate({}).responds({ account }))
+    .where(
+      now(occurredAt),
+      earlier(Sessioning.current, {}, { subject: actor }),
+      compute(
+        computations.formatMemberStatusLogDetail,
+        { verb: "Reactivated", member: account },
+        detail,
+      ),
+    )
+    .then(
+      Logging.record({
+        actor,
+        action: "reactivate_member",
+        detail,
+        occurredAt,
+        target: account,
+      }),
+    ),
 );
 
 const CopyAttributesOnRefill = reaction(({ sourceItem, newItem, key, value }) =>
@@ -45,6 +118,181 @@ const ResetRefillStatusOnDuplicate = reaction(({ sourceItem, newItem }) =>
 
 const CleanupOrphanItemOnSplitRefusal = reaction(({ item }) =>
   when(StakePaying.registerSplit({ item }).refuses({})).then(ItemTracking.remove({ item })),
+);
+
+const LogRemoveAttribute = reaction(({ item, key, actor, itemName, detail, occurredAt }) =>
+  when(ItemTracking.removeAttribute({ item, key }).responds({}))
+    .where(
+      now(occurredAt),
+      earlier(Sessioning.current, {}, { subject: actor }),
+      ItemTracking._get({ item }).is({ name: itemName }),
+      compute(
+        computations.formatAttributeLogDetail,
+        { verb: "Removed", itemName, key, value: "" },
+        detail,
+      ),
+    )
+    .then(
+      Logging.record({
+        actor,
+        action: "remove_attribute",
+        detail,
+        occurredAt,
+      }),
+    ),
+);
+
+const LogRefillItem = reaction(({ newItem, actor, name, costCents, detail, occurredAt }) =>
+  when(StakePaying.duplicateSplit({}).responds({ item: newItem }))
+    .where(
+      now(occurredAt),
+      earlier(Sessioning.current, {}, { subject: actor }),
+      ItemTracking._get({ item: newItem }).is({ name }),
+      StakePaying._getSplit({ item: newItem }).is({ costCents }),
+      compute(computations.formatItemLogDetail, { verb: "Refilled", name, costCents }, detail),
+    )
+    .then(
+      Logging.record({
+        actor,
+        action: "refill_item",
+        detail,
+        occurredAt,
+      }),
+    ),
+);
+
+const LogRegisterItem = reaction(({ item, costCents, actor, name, detail, occurredAt }) =>
+  when(StakePaying.registerSplit({ item, costCents }).responds({}))
+    .where(
+      now(occurredAt),
+      earlier(Sessioning.current, {}, { subject: actor }),
+      ItemTracking._get({ item }).is({ name }),
+      compute(computations.formatItemLogDetail, { verb: "Registered", name, costCents }, detail),
+    )
+    .then(
+      Logging.record({
+        actor,
+        action: "register_item",
+        detail,
+        occurredAt,
+      }),
+    ),
+);
+
+const LogUpdateItem = reaction(({ item, costCents, actor, name, detail, occurredAt }) =>
+  when(StakePaying.updateCost({ item, costCents }).responds({}))
+    .where(
+      now(occurredAt),
+      earlier(Sessioning.current, {}, { subject: actor }),
+      ItemTracking._get({ item }).is({ name }),
+      compute(computations.formatItemLogDetail, { verb: "Updated", name, costCents }, detail),
+    )
+    .then(
+      Logging.record({
+        actor,
+        action: "update_item",
+        detail,
+        occurredAt,
+      }),
+    ),
+);
+
+const LogRecordPayment = reaction(({ payer, payee, amountCents, actor, detail, occurredAt }) =>
+  when(StakePaying.recordPayment({ payer, payee, amountCents }).responds({}))
+    .where(
+      now(occurredAt),
+      earlier(Sessioning.current, {}, { subject: actor }),
+      compute(computations.formatPaymentLogDetail, { payer, payee, amountCents }, detail),
+    )
+    .then(
+      Logging.record({
+        actor,
+        action: "record_payment",
+        detail,
+        occurredAt,
+        target: payee,
+      }),
+    ),
+);
+
+const LogAdjustStakePercent = reaction(
+  ({ item, member, percentage, actor, itemName, detail, occurredAt }) =>
+    when(StakePaying.setStakeIndividual({ item, member, percentage }).responds({}))
+      .where(
+        now(occurredAt),
+        earlier(Sessioning.current, {}, { subject: actor }),
+        ItemTracking._get({ item }).is({ name: itemName }),
+        compute(
+          computations.formatStakePercentLogDetail,
+          { itemName, member, percentage },
+          detail,
+        ),
+      )
+      .then(
+        Logging.record({
+          actor,
+          action: "adjust_stake",
+          detail,
+          occurredAt,
+          target: member,
+        }),
+      ),
+);
+
+const LogAdjustStakeCents = reaction(
+  ({ item, member, cents, actor, itemName, detail, occurredAt }) =>
+    when(StakePaying.setStakeIndividualByCents({ item, member, cents }).responds({}))
+      .where(
+        now(occurredAt),
+        earlier(Sessioning.current, {}, { subject: actor }),
+        ItemTracking._get({ item }).is({ name: itemName }),
+        compute(computations.formatStakeCentsLogDetail, { itemName, member, cents }, detail),
+      )
+      .then(
+        Logging.record({
+          actor,
+          action: "adjust_stake",
+          detail,
+          occurredAt,
+          target: member,
+        }),
+      ),
+);
+
+const LogOverrideStake = reaction(({ item, actor, itemName, detail, occurredAt }) =>
+  when(StakePaying.setStake({ item }).responds({}))
+    .where(
+      now(occurredAt),
+      earlier(Sessioning.current, {}, { subject: actor }),
+      ItemTracking._get({ item }).is({ name: itemName }),
+      compute(computations.formatOverrideLogDetail, { itemName }, detail),
+    )
+    .then(
+      Logging.record({
+        actor,
+        action: "override_stake",
+        detail,
+        occurredAt,
+      }),
+    ),
+);
+
+const LogOverrideStakeCents = reaction(({ item, actor, itemName, detail, occurredAt }) =>
+  when(StakePaying.setStakeByCents({ item }).responds({}))
+    .where(
+      now(occurredAt),
+      earlier(Sessioning.current, {}, { subject: actor }),
+      ItemTracking._get({ item }).is({ name: itemName }),
+      compute(computations.formatOverrideLogDetail, { itemName }, detail),
+    )
+    .then(
+      Logging.record({
+        actor,
+        action: "override_stake",
+        detail,
+        occurredAt,
+      }),
+    ),
 );
 
 const HouseholdOverview = former(
@@ -176,24 +424,55 @@ const ListActivity = endpoint(
   },
 );
 
+const DeactivateMember = endpoint(
+  "/members/deactivate",
+  ({ session, account, actor, occurredAt }) =>
+    receive({ session, account })
+      .where(now(occurredAt))
+      .then(Sessioning.current({ session, now: occurredAt }).responds({ subject: actor }))
+      .then(
+        where(compute(computations.checkSameMember, { actor, member: account }, { same: true }))
+          .then(respond({ error: "CANNOT_DEACTIVATE_SELF" }))
+          .named("self-target"),
+        where(compute(computations.checkSameMember, { actor, member: account }, { same: false }))
+          .then(Authenticating.deactivate({ account }))
+          .then(respond({ account }))
+          .named("other-member"),
+      ),
+  {
+    input: { required: ["session", "account"] },
+    validators: {
+      input: sessionAccountInput,
+      output: accountOutput,
+      domainError: cannotDeactivateSelfError,
+    },
+  },
+);
+
+const ReactivateMember = endpoint(
+  "/members/reactivate",
+  ({ session, account, occurredAt }) =>
+    receive({ session, account })
+      .where(now(occurredAt))
+      .then(Sessioning.current({ session, now: occurredAt }))
+      .then(Authenticating.reactivate({ account }))
+      .then(respond({ account })),
+  {
+    input: { required: ["session", "account"] },
+    validators: { input: sessionAccountInput, output: accountOutput },
+  },
+);
+
 const RegisterItem = endpoint(
   "/items/register",
-  ({ session, name, costCents, fronter, location, needsRefill, username, item, occurredAt }) =>
+  ({ session, name, costCents, fronter, location, needsRefill, item, occurredAt }) =>
     receive({ session, name, costCents, fronter, location, needsRefill })
       .where(now(occurredAt))
-      .then(Sessioning.current({ session, now: occurredAt }).responds({ subject: username }))
+      .then(Sessioning.current({ session, now: occurredAt }))
       .then(ItemTracking.register({ name }).responds({ item }))
       .then(StakePaying.registerSplit({ item, costCents, fronter }))
       .then(ItemTracking.setAttribute({ item, key: "location", value: location }))
       .then(ItemTracking.setAttribute({ item, key: "needsRefill", value: needsRefill }))
-      .then(
-        Logging.record({
-          actor: username,
-          action: "register_item",
-          detail: "Registered a communal item",
-          occurredAt,
-        }),
-      )
       .then(respond({ item })),
   {
     input: {
@@ -206,22 +485,14 @@ const RegisterItem = endpoint(
 
 const UpdateItem = endpoint(
   "/items/update",
-  ({ session, item, name, costCents, fronter, location, needsRefill, username, occurredAt }) =>
+  ({ session, item, name, costCents, fronter, location, needsRefill, occurredAt }) =>
     receive({ session, item, name, costCents, fronter, location, needsRefill })
       .where(now(occurredAt))
-      .then(Sessioning.current({ session, now: occurredAt }).responds({ subject: username }))
+      .then(Sessioning.current({ session, now: occurredAt }))
       .then(ItemTracking.rename({ item, name }))
       .then(ItemTracking.setAttribute({ item, key: "location", value: location }))
       .then(ItemTracking.setAttribute({ item, key: "needsRefill", value: needsRefill }))
       .then(StakePaying.updateCost({ item, costCents, fronter }))
-      .then(
-        Logging.record({
-          actor: username,
-          action: "update_item",
-          detail: "Updated communal item details",
-          occurredAt,
-        }),
-      )
       .then(respond({ item })),
   {
     input: {
@@ -234,41 +505,51 @@ const UpdateItem = endpoint(
 
 const SetAttribute = endpoint(
   "/items/set-attribute",
-  ({ session, item, key, value, username, occurredAt }) =>
+  ({ session, item, key, value, username, itemName, detail, occurredAt }) =>
     receive({ session, item, key, value })
       .where(now(occurredAt))
       .then(Sessioning.current({ session, now: occurredAt }).responds({ subject: username }))
-      .then(ItemTracking.setAttribute({ item, key, value }))
       .then(
-        Logging.record({
-          actor: username,
-          action: "set_attribute",
-          detail: "Updated an item attribute",
-          occurredAt,
-        }),
-      )
-      .then(respond({ item })),
+        where(
+          ItemTracking._get({ item }).is({ name: itemName }),
+          compute(
+            computations.formatAttributeLogDetail,
+            { verb: "Set", itemName, key, value },
+            detail,
+          ),
+        )
+          .then(
+            Logging.record({
+              actor: username,
+              action: "set_attribute",
+              detail,
+              occurredAt,
+            }),
+          )
+          .then(ItemTracking.setAttribute({ item, key, value }))
+          .then(respond({ item }))
+          .named("item-exists"),
+        where(no(ItemTracking._get({ item })))
+          .then(respond({ error: "ITEM_NOT_FOUND" }))
+          .named("item-missing"),
+      ),
   {
     input: { required: ["session", "item", "key", "value"] },
-    validators: { input: setAttributeInput, output: itemOutput },
+    validators: {
+      input: setAttributeInput,
+      output: itemOutput,
+      domainError: itemNotFoundError,
+    },
   },
 );
 
 const RemoveAttribute = endpoint(
   "/items/remove-attribute",
-  ({ session, item, key, username, occurredAt }) =>
+  ({ session, item, key, occurredAt }) =>
     receive({ session, item, key })
       .where(now(occurredAt))
-      .then(Sessioning.current({ session, now: occurredAt }).responds({ subject: username }))
+      .then(Sessioning.current({ session, now: occurredAt }))
       .then(ItemTracking.removeAttribute({ item, key }))
-      .then(
-        Logging.record({
-          actor: username,
-          action: "remove_attribute",
-          detail: "Removed an item attribute",
-          occurredAt,
-        }),
-      )
       .then(respond({ item })),
   {
     input: { required: ["session", "item", "key"] },
@@ -278,22 +559,14 @@ const RemoveAttribute = endpoint(
 
 const RefillItem = endpoint(
   "/items/refill",
-  ({ session, sourceItem, costCents, fronter, username, name, newItem, occurredAt }) =>
+  ({ session, sourceItem, costCents, fronter, name, newItem, occurredAt }) =>
     receive({ session, sourceItem, costCents, fronter })
       .where(now(occurredAt))
-      .then(Sessioning.current({ session, now: occurredAt }).responds({ subject: username }))
+      .then(Sessioning.current({ session, now: occurredAt }))
       .then(
         where(ItemTracking._get({ item: sourceItem }).is({ name }))
           .then(ItemTracking.register({ name }).responds({ item: newItem }))
           .then(StakePaying.duplicateSplit({ sourceItem, newItem, costCents, fronter }))
-          .then(
-            Logging.record({
-              actor: username,
-              action: "refill_item",
-              detail: "Refilled a communal item with its existing split",
-              occurredAt,
-            }),
-          )
           .then(respond({ item: newItem }))
           .named("source-exists"),
         where(no(ItemTracking._get({ item: sourceItem })))
@@ -315,43 +588,49 @@ const RefillItem = endpoint(
 
 const DeleteItem = endpoint(
   "/items/delete",
-  ({ session, item, refund, username, occurredAt }) =>
+  ({ session, item, refund, username, name, costCents, detail, occurredAt }) =>
     receive({ session, item, refund })
       .where(now(occurredAt))
       .then(Sessioning.current({ session, now: occurredAt }).responds({ subject: username }))
-      .then(StakePaying.removeSplit({ item, refund }))
-      .then(ItemTracking.remove({ item }))
       .then(
-        Logging.record({
-          actor: username,
-          action: "delete_item",
-          detail: "Deleted a communal item",
-          occurredAt,
-        }),
-      )
-      .then(respond({ item })),
+        where(
+          ItemTracking._get({ item }).is({ name }),
+          StakePaying._getSplit({ item }).is({ costCents }),
+          compute(computations.formatItemLogDetail, { verb: "Deleted", name, costCents }, detail),
+        )
+          .then(
+            Logging.record({
+              actor: username,
+              action: "delete_item",
+              detail,
+              occurredAt,
+            }),
+          )
+          .then(StakePaying.removeSplit({ item, refund }))
+          .then(ItemTracking.remove({ item }))
+          .then(respond({ item }))
+          .named("item-exists"),
+        where(no(ItemTracking._get({ item })))
+          .then(respond({ error: "ITEM_NOT_FOUND" }))
+          .named("item-missing"),
+      ),
   {
     input: { required: ["session", "item"], defaults: { refund: false } },
-    validators: { input: deleteItemInput, output: itemOutput },
+    validators: {
+      input: deleteItemInput,
+      output: itemOutput,
+      domainError: itemNotFoundError,
+    },
   },
 );
 
 const AdjustStake = endpoint(
   "/stakes/adjust",
-  ({ session, item, member, percentage, manual, username, occurredAt }) =>
+  ({ session, item, member, percentage, manual, occurredAt }) =>
     receive({ session, item, member, percentage, manual })
       .where(now(occurredAt))
-      .then(Sessioning.current({ session, now: occurredAt }).responds({ subject: username }))
+      .then(Sessioning.current({ session, now: occurredAt }))
       .then(StakePaying.setStakeIndividual({ item, member, percentage, manual }))
-      .then(
-        Logging.record({
-          actor: username,
-          action: "adjust_stake",
-          detail: "Adjusted a member's share on an item",
-          occurredAt,
-          target: member,
-        }),
-      )
       .then(respond({ item })),
   {
     input: { required: ["session", "item", "member", "percentage"], defaults: { manual: true } },
@@ -359,21 +638,27 @@ const AdjustStake = endpoint(
   },
 );
 
+const AdjustStakeByCents = endpoint(
+  "/stakes/adjust-cents",
+  ({ session, item, member, cents, manual, occurredAt }) =>
+    receive({ session, item, member, cents, manual })
+      .where(now(occurredAt))
+      .then(Sessioning.current({ session, now: occurredAt }))
+      .then(StakePaying.setStakeIndividualByCents({ item, member, cents, manual }))
+      .then(respond({ item })),
+  {
+    input: { required: ["session", "item", "member", "cents"], defaults: { manual: true } },
+    validators: { input: adjustStakeCentsInput, output: itemOutput },
+  },
+);
+
 const OverrideStake = endpoint(
   "/stakes/override",
-  ({ session, item, shares, username, occurredAt }) =>
+  ({ session, item, shares, occurredAt }) =>
     receive({ session, item, shares })
       .where(now(occurredAt))
-      .then(Sessioning.current({ session, now: occurredAt }).responds({ subject: username }))
+      .then(Sessioning.current({ session, now: occurredAt }))
       .then(StakePaying.setStake({ item, shares }))
-      .then(
-        Logging.record({
-          actor: username,
-          action: "override_stake",
-          detail: "Overrode the full stake distribution for an item",
-          occurredAt,
-        }),
-      )
       .then(respond({ item })),
   {
     input: { required: ["session", "item", "shares"] },
@@ -381,22 +666,27 @@ const OverrideStake = endpoint(
   },
 );
 
+const OverrideStakeByCents = endpoint(
+  "/stakes/override-cents",
+  ({ session, item, shares, occurredAt }) =>
+    receive({ session, item, shares })
+      .where(now(occurredAt))
+      .then(Sessioning.current({ session, now: occurredAt }))
+      .then(StakePaying.setStakeByCents({ item, shares }))
+      .then(respond({ item })),
+  {
+    input: { required: ["session", "item", "shares"] },
+    validators: { input: overrideStakeCentsInput, output: itemOutput },
+  },
+);
+
 const RecordPayment = endpoint(
   "/payments/record",
-  ({ session, payer, payee, amountCents, username, occurredAt }) =>
+  ({ session, payer, payee, amountCents, occurredAt }) =>
     receive({ session, payer, payee, amountCents })
       .where(now(occurredAt))
-      .then(Sessioning.current({ session, now: occurredAt }).responds({ subject: username }))
+      .then(Sessioning.current({ session, now: occurredAt }))
       .then(StakePaying.recordPayment({ payer, payee, amountCents }))
-      .then(
-        Logging.record({
-          actor: username,
-          action: "record_payment",
-          detail: "Recorded a household debt settlement payment",
-          occurredAt,
-          target: payee,
-        }),
-      )
       .then(respond({ ok: true })),
   {
     input: { required: ["session", "payer", "payee", "amountCents"] },
@@ -405,13 +695,22 @@ const RecordPayment = endpoint(
 );
 
 export const composition = {
-  MembershipSync: { SyncMemberOnRegister },
+  MembershipSync: {
+    SyncMemberOnRegister,
+    SyncMemberActiveOnDeactivate,
+    SyncMemberActiveOnReactivate,
+  },
+  Membership: { DeactivateMember, ReactivateMember, LogMemberDeactivated, LogMemberReactivated },
   Overview: { HouseholdOverview, GetOverview },
   Activity: { ActivityFeed, ListActivity },
   Items: {
     CopyAttributesOnRefill,
     ResetRefillStatusOnDuplicate,
     CleanupOrphanItemOnSplitRefusal,
+    LogRegisterItem,
+    LogUpdateItem,
+    LogRefillItem,
+    LogRemoveAttribute,
     RegisterItem,
     UpdateItem,
     SetAttribute,
@@ -419,6 +718,15 @@ export const composition = {
     RefillItem,
     DeleteItem,
   },
-  Stakes: { AdjustStake, OverrideStake },
-  Payments: { RecordPayment },
+  Stakes: {
+    LogAdjustStakePercent,
+    LogAdjustStakeCents,
+    LogOverrideStake,
+    LogOverrideStakeCents,
+    AdjustStake,
+    AdjustStakeByCents,
+    OverrideStake,
+    OverrideStakeByCents,
+  },
+  Payments: { LogRecordPayment, RecordPayment },
 };

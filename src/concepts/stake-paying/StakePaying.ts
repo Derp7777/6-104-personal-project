@@ -19,6 +19,12 @@ export interface ShareAllocation {
   manual: boolean;
 }
 
+export interface CentAllocation {
+  member: string;
+  cents: number;
+  manual: boolean;
+}
+
 interface MemberDoc {
   _id: string;
   netBalanceCents: number;
@@ -409,32 +415,13 @@ export class StakePayingConcept {
     return { item };
   }
 
-  async setStakeIndividual({
-    item,
-    member,
-    percentage,
-    manual,
-  }: {
-    item: string;
-    member: string;
-    percentage: number;
-    manual: boolean;
-  }): Promise<{ item: string }> {
-    const tracked = await this.trackedItems.findOne({ _id: item });
-    if (!tracked) {
-      throw new SplitNotFound("Item cost split does not exist.");
-    }
-    if (tracked.costCents === 0) {
-      throw new ZeroCostItem("Cannot adjust shares on a zero-cost item.");
-    }
-    const memberDoc = await this.members.findOne({ _id: member }, { projection: { _id: 1 } });
-    if (!memberDoc) {
-      throw new MemberNotFound("Member does not exist.");
-    }
-    if (!Number.isFinite(percentage) || percentage < 0 || percentage > 100) {
-      throw new InvalidShares("Percentage must be between 0 and 100.");
-    }
-
+  async #applyIndividualPercentage(
+    item: string,
+    costCents: number,
+    member: string,
+    percentage: number,
+    manual: boolean,
+  ): Promise<void> {
     const oldShares = await this.shares.find({ item }).sort({ member: 1 }).toArray();
     const existingMemberShare = oldShares.find((s) => s.member === member);
     const oldPct = existingMemberShare ? existingMemberShare.percentage : 0;
@@ -472,7 +459,126 @@ export class StakePayingConcept {
     }
     nextShares.push({ member, percentage: clampPct(percentage), manual });
 
-    await this.#replaceSharesAndApply(item, tracked.costCents, oldShares, nextShares);
+    await this.#replaceSharesAndApply(item, costCents, oldShares, nextShares);
+  }
+
+  async setStakeIndividual({
+    item,
+    member,
+    percentage,
+    manual,
+  }: {
+    item: string;
+    member: string;
+    percentage: number;
+    manual: boolean;
+  }): Promise<{ item: string }> {
+    const tracked = await this.trackedItems.findOne({ _id: item });
+    if (!tracked) {
+      throw new SplitNotFound("Item cost split does not exist.");
+    }
+    if (tracked.costCents === 0) {
+      throw new ZeroCostItem("Cannot adjust shares on a zero-cost item.");
+    }
+    const memberDoc = await this.members.findOne({ _id: member }, { projection: { _id: 1 } });
+    if (!memberDoc) {
+      throw new MemberNotFound("Member does not exist.");
+    }
+    if (!Number.isFinite(percentage) || percentage < 0 || percentage > 100) {
+      throw new InvalidShares("Percentage must be between 0 and 100.");
+    }
+
+    await this.#applyIndividualPercentage(item, tracked.costCents, member, percentage, manual);
+    return { item };
+  }
+
+  async setStakeByCents({
+    item,
+    shares,
+  }: {
+    item: string;
+    shares: CentAllocation[];
+  }): Promise<{ item: string }> {
+    const tracked = await this.trackedItems.findOne({ _id: item });
+    if (!tracked) {
+      throw new SplitNotFound("Item cost split does not exist.");
+    }
+    if (tracked.costCents === 0) {
+      throw new ZeroCostItem("Cannot adjust shares on a zero-cost item.");
+    }
+    if (!Array.isArray(shares) || shares.length === 0) {
+      throw new InvalidShares(
+        "Cent allocations must contain unique known members with non-negative integer cents summing to the item cost.",
+      );
+    }
+
+    const seen = new Set<string>();
+    let totalCents = 0;
+    for (const s of shares) {
+      if (seen.has(s.member) || !Number.isInteger(s.cents) || s.cents < 0) {
+        throw new InvalidShares(
+          "Cent allocations must contain unique known members with non-negative integer cents summing to the item cost.",
+        );
+      }
+      seen.add(s.member);
+      totalCents += s.cents;
+    }
+
+    if (totalCents !== tracked.costCents) {
+      throw new InvalidShares(
+        "Cent allocations must contain unique known members with non-negative integer cents summing to the item cost.",
+      );
+    }
+
+    const memberDocs = await this.members.find({ _id: { $in: [...seen] } }).toArray();
+    if (memberDocs.length !== seen.size) {
+      throw new InvalidShares(
+        "Cent allocations must contain unique known members with non-negative integer cents summing to the item cost.",
+      );
+    }
+
+    const oldShares = await this.shares.find({ item }).toArray();
+    await this.#replaceSharesAndApply(
+      item,
+      tracked.costCents,
+      oldShares,
+      shares.map((s) => ({
+        member: s.member,
+        percentage: (s.cents / tracked.costCents) * 100,
+        manual: Boolean(s.manual),
+      })),
+    );
+    return { item };
+  }
+
+  async setStakeIndividualByCents({
+    item,
+    member,
+    cents,
+    manual,
+  }: {
+    item: string;
+    member: string;
+    cents: number;
+    manual: boolean;
+  }): Promise<{ item: string }> {
+    const tracked = await this.trackedItems.findOne({ _id: item });
+    if (!tracked) {
+      throw new SplitNotFound("Item cost split does not exist.");
+    }
+    if (tracked.costCents === 0) {
+      throw new ZeroCostItem("Cannot adjust shares on a zero-cost item.");
+    }
+    const memberDoc = await this.members.findOne({ _id: member }, { projection: { _id: 1 } });
+    if (!memberDoc) {
+      throw new MemberNotFound("Member does not exist.");
+    }
+    if (!Number.isInteger(cents) || cents < 0 || cents > tracked.costCents) {
+      throw new InvalidShares("Cents must be an integer between 0 and the item cost.");
+    }
+
+    const percentage = (cents / tracked.costCents) * 100;
+    await this.#applyIndividualPercentage(item, tracked.costCents, member, percentage, manual);
     return { item };
   }
 

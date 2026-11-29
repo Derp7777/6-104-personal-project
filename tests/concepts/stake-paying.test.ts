@@ -212,4 +212,110 @@ test("StakePaying insufficient flexible shares triggers override requirement and
   await expect(
     stakes.recordPayment({ payer: "alice", payee: "missing", amountCents: 100 }),
   ).rejects.toBeInstanceOf(MemberNotFound);
+
+  // Additional refusal branches on updateCost, setStake, removeSplit
+  await expect(
+    stakes.updateCost({ item: "missing", costCents: 100, fronter: "alice" }),
+  ).rejects.toBeInstanceOf(SplitNotFound);
+  await expect(
+    stakes.updateCost({ item: "pan", costCents: -5, fronter: "alice" }),
+  ).rejects.toBeInstanceOf(InvalidCost);
+  await expect(
+    stakes.removeSplit({ item: "missing", refund: true }),
+  ).rejects.toBeInstanceOf(SplitNotFound);
+
+  await stakes.registerSplit({ item: "free-item", costCents: 0 });
+  await expect(
+    stakes.setStake({
+      item: "free-item",
+      shares: [
+        { member: "alice", percentage: 50, manual: true },
+        { member: "bob", percentage: 50, manual: true },
+      ],
+    }),
+  ).rejects.toBeInstanceOf(ZeroCostItem);
+});
+
+test("StakePaying cent-exact split actions and member active status", async () => {
+  await stakes.addMember({ member: "alice" });
+  await stakes.addMember({ member: "bob" });
+  await stakes.addMember({ member: "carol" });
+
+  // $9.99 (999 cents) item split by exact cents across 2 members + 1 disowned
+  await stakes.registerSplit({ item: "coffee", costCents: 999, fronter: "alice" });
+  await stakes.setStakeIndividualByCents({
+    item: "coffee",
+    member: "carol",
+    cents: 0,
+    manual: true,
+  });
+  await stakes.setStakeIndividualByCents({
+    item: "coffee",
+    member: "alice",
+    cents: 450,
+    manual: true,
+  });
+  const coffeeShares = await stakes._sharesFor({ item: "coffee" });
+  expect(coffeeShares.find((s) => s.member === "alice")?.shareCents).toBe(450);
+  expect(coffeeShares.find((s) => s.member === "bob")?.shareCents).toBe(549);
+  expect(coffeeShares.find((s) => s.member === "carol")?.shareCents).toBe(0);
+  await assertZeroSum();
+
+  // $10.00 (1000 cents) overridden explicitly to 334 / 333 / 333 cents
+  await stakes.registerSplit({ item: "beans", costCents: 1000, fronter: "bob" });
+  await stakes.setStakeByCents({
+    item: "beans",
+    shares: [
+      { member: "alice", cents: 334, manual: true },
+      { member: "bob", cents: 333, manual: true },
+      { member: "carol", cents: 333, manual: true },
+    ],
+  });
+  const beanShares = await stakes._sharesFor({ item: "beans" });
+  expect(beanShares.map((s) => ({ member: s.member, shareCents: s.shareCents, manual: s.manual }))).toEqual([
+    { member: "alice", shareCents: 334, manual: true },
+    { member: "bob", shareCents: 333, manual: true },
+    { member: "carol", shareCents: 333, manual: true },
+  ]);
+  expect(beanShares[0]?.percentage).toBeCloseTo(33.4, 10);
+  expect(beanShares[1]?.percentage).toBeCloseTo(33.3, 10);
+  expect(beanShares[2]?.percentage).toBeCloseTo(33.3, 10);
+  await assertZeroSum();
+
+  // Refusals for cent actions
+  await expect(
+    stakes.setStakeIndividualByCents({
+      item: "beans",
+      member: "alice",
+      cents: 500,
+      manual: true,
+    }),
+  ).rejects.toBeInstanceOf(InsufficientFlexibleShares);
+  await expect(
+    stakes.setStakeIndividualByCents({
+      item: "beans",
+      member: "alice",
+      cents: 1001,
+      manual: true,
+    }),
+  ).rejects.toBeInstanceOf(InvalidShares);
+  await expect(
+    stakes.setStakeByCents({
+      item: "beans",
+      shares: [
+        { member: "alice", cents: 500, manual: true },
+        { member: "bob", cents: 400, manual: true },
+      ],
+    }),
+  ).rejects.toBeInstanceOf(InvalidShares);
+
+  // Deactivating carol excludes her from future default splits
+  await stakes.setMemberActive({ member: "carol", active: false });
+  await expect(
+    stakes.registerSplit({ item: "soap", costCents: 500, fronter: "carol" }),
+  ).rejects.toBeInstanceOf(InvalidFronter);
+  await stakes.registerSplit({ item: "soap", costCents: 500, fronter: "alice" });
+  const soapShares = await stakes._sharesFor({ item: "soap" });
+  expect(soapShares.map((s) => s.member)).toEqual(["alice", "bob"]);
+  await assertZeroSum();
 });

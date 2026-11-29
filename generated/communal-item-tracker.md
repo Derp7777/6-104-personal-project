@@ -140,6 +140,16 @@ Defined in [StakePaying](../design/concepts/StakePaying.md), line 1.
   - Refuses `MEMBER_NOT_FOUND`: Member does not exist.
   - Refuses `INVALID_SHARES`: Percentage must be between 0 and 100.
   - Refuses `INSUFFICIENT_FLEXIBLE_SHARES`: Not enough flexible shares remain to adjust automatically; use full override instead.
+- `setStakeByCents(item: Item, shares: CentAllocations) : returns (item: Item)`
+  - Refuses `SPLIT_NOT_FOUND`: Item cost split does not exist.
+  - Refuses `ZERO_COST_ITEM`: Cannot adjust shares on a zero-cost item.
+  - Refuses `INVALID_SHARES`: Cent allocations must contain unique known members with non-negative integer cents summing to the item cost.
+- `setStakeIndividualByCents(item: Item, member: Member, cents: Number, manual: Flag) : returns (item: Item)`
+  - Refuses `SPLIT_NOT_FOUND`: Item cost split does not exist.
+  - Refuses `ZERO_COST_ITEM`: Cannot adjust shares on a zero-cost item.
+  - Refuses `MEMBER_NOT_FOUND`: Member does not exist.
+  - Refuses `INVALID_SHARES`: Cents must be an integer between 0 and the item cost.
+  - Refuses `INSUFFICIENT_FLEXIBLE_SHARES`: Not enough flexible shares remain to adjust automatically; use full override instead.
 - `updateCost(item: Item, costCents: Number, fronter?: Member) : returns (item: Item)`
   - Refuses `SPLIT_NOT_FOUND`: Item cost split does not exist.
   - Refuses `INVALID_COST`: Cost must be a non-negative integer in cents.
@@ -164,6 +174,17 @@ Defined in [StakePaying](../design/concepts/StakePaying.md), line 1.
   - `Item` is `ItemTracking.Item` — [Communal Item Tracker Application Types](../design/types.md), line 17.
   - `Member` is `Authenticating.Account` — [Communal Item Tracker Application Types](../design/types.md), line 18.
 
+## Computations
+
+- `checkSameMember(actor: String, member: String) : SameMemberResult` — [Household](../design/compositions/Household.md), line 59.
+- `formatAttributeLogDetail(verb: String, itemName: String, key: String, value: String) : String` — [Household](../design/compositions/Household.md), line 47.
+- `formatItemLogDetail(verb: String, name: String, costCents: Number) : String` — [Household](../design/compositions/Household.md), line 45.
+- `formatMemberStatusLogDetail(verb: String, member: String) : String` — [Household](../design/compositions/Household.md), line 57.
+- `formatOverrideLogDetail(itemName: String) : String` — [Household](../design/compositions/Household.md), line 53.
+- `formatPaymentLogDetail(payer: String, payee: String, amountCents: Number) : String` — [Household](../design/compositions/Household.md), line 55.
+- `formatStakeCentsLogDetail(itemName: String, member: String, cents: Number) : String` — [Household](../design/compositions/Household.md), line 51.
+- `formatStakePercentLogDetail(itemName: String, member: String, percentage: Number) : String` — [Household](../design/compositions/Household.md), line 49.
+
 ## Formers
 
 _Formers name result shapes evaluated when asked. The source former owns_
@@ -172,7 +193,7 @@ _the authored explanation; this section records the generated shape._
 ### activity feed for (member)
 
 Authored path: `Household.Activity.ActivityFeed`.
-- Covered by [Household](../design/compositions/Household.md), line 7.
+- Covered by [Household](../design/compositions/Household.md), line 14.
 
 ```former
 Former "activity feed for (member)" — inputs (member); bindings (entry, actor, action, detail, target, occurredAt, notifEntry, notifActor, notifAction, notifDetail, notifOccurredAt); promises exactly one record — forms:
@@ -197,7 +218,7 @@ Former "activity feed for (member)" — inputs (member); bindings (entry, actor,
 ### household overview
 
 Authored path: `Household.Overview.HouseholdOverview`.
-- Covered by [Household](../design/compositions/Household.md), line 7.
+- Covered by [Household](../design/compositions/Household.md), line 14.
 
 ```former
 Former "household overview" — inputs (); bindings (item, name, costCents, fronter, key, value, member, percentage, shareCents, manual, balanceMember, netBalanceCents, active); promises exactly one record — forms:
@@ -251,8 +272,8 @@ then
 ### Household.Activity.ListActivity
 
 Authored path: `Household.Activity.ListActivity`.
-- Covered by [Household](../design/compositions/Household.md), line 7.
-- Covered by [Household](../design/compositions/Household.md), line 11.
+- Covered by [Household](../design/compositions/Household.md), line 14.
+- Covered by [Household](../design/compositions/Household.md), line 18.
 
 ```reaction
 when RequestBoundary.request (path: "/logs/list", requestId, session)
@@ -265,8 +286,8 @@ then
 ### Household.Activity.ListActivity#2
 
 Authored path: `Household.Activity.ListActivity`.
-- Covered by [Household](../design/compositions/Household.md), line 7.
-- Covered by [Household](../design/compositions/Household.md), line 11.
+- Covered by [Household](../design/compositions/Household.md), line 14.
+- Covered by [Household](../design/compositions/Household.md), line 18.
 
 ```reaction
 when Sessioning.current (now: occurredAt, session, subject: username), asked by Household.Activity.ListActivity
@@ -279,7 +300,7 @@ then
 ### Household.Items.CleanupOrphanItemOnSplitRefusal
 
 Authored path: `Household.Items.CleanupOrphanItemOnSplitRefusal`.
-- Covered by [Household](../design/compositions/Household.md), line 5.
+- Covered by [Household](../design/compositions/Household.md), line 12.
 
 ```reaction
 when refused StakePaying.registerSplit (item)
@@ -290,7 +311,7 @@ then
 ### Household.Items.CopyAttributesOnRefill
 
 Authored path: `Household.Items.CopyAttributesOnRefill`.
-- Covered by [Household](../design/compositions/Household.md), line 5.
+- Covered by [Household](../design/compositions/Household.md), line 12.
 
 ```reaction
 when StakePaying.duplicateSplit (sourceItem, item: newItem)
@@ -303,8 +324,8 @@ then
 ### Household.Items.DeleteItem
 
 Authored path: `Household.Items.DeleteItem`.
-- Covered by [Household](../design/compositions/Household.md), line 14.
-- Covered by [Household](../design/compositions/Household.md), line 22.
+- Covered by [Household](../design/compositions/Household.md), line 21.
+- Covered by [Household](../design/compositions/Household.md), line 29.
 
 ```reaction
 when RequestBoundary.request (item, path: "/items/delete", refund, requestId, session)
@@ -314,66 +335,148 @@ then
   Sessioning.current (now: occurredAt, session)
 ```
 
-### Household.Items.DeleteItem#2
+### Household.Items.DeleteItem:item-exists#2
 
 Authored path: `Household.Items.DeleteItem`.
-- Covered by [Household](../design/compositions/Household.md), line 14.
-- Covered by [Household](../design/compositions/Household.md), line 22.
+- Covered by [Household](../design/compositions/Household.md), line 21.
+- Covered by [Household](../design/compositions/Household.md), line 29.
 
 ```reaction
 when Sessioning.current (now: occurredAt, session, subject: username), asked by Household.Items.DeleteItem
+where
+  earlier, RequestBoundary.request (item, path: "/items/delete", refund, requestId, session)
+  ItemTracking._get (item) has (name)
+  StakePaying._getSplit (item) has (costCents)
+  detail is formatItemLogDetail (costCents, name, verb: "Deleted")
+then
+  Logging.record (action: "delete_item", actor: username, detail, occurredAt)
+```
+
+### Household.Items.DeleteItem:item-exists#3
+
+Authored path: `Household.Items.DeleteItem`.
+- Covered by [Household](../design/compositions/Household.md), line 21.
+- Covered by [Household](../design/compositions/Household.md), line 29.
+
+```reaction
+when Logging.record (action: "delete_item", actor: username, detail, occurredAt), asked by Household.Items.DeleteItem:item-exists#2
 where
   earlier, RequestBoundary.request (item, path: "/items/delete", refund, requestId, session)
 then
   StakePaying.removeSplit (item, refund)
 ```
 
-### Household.Items.DeleteItem#3
+### Household.Items.DeleteItem:item-exists#4
 
 Authored path: `Household.Items.DeleteItem`.
-- Covered by [Household](../design/compositions/Household.md), line 14.
-- Covered by [Household](../design/compositions/Household.md), line 22.
+- Covered by [Household](../design/compositions/Household.md), line 21.
+- Covered by [Household](../design/compositions/Household.md), line 29.
 
 ```reaction
-when StakePaying.removeSplit (item, refund), asked by Household.Items.DeleteItem#2
+when StakePaying.removeSplit (item, refund), asked by Household.Items.DeleteItem:item-exists#3
 then
   ItemTracking.remove (item)
 ```
 
-### Household.Items.DeleteItem#4
+### Household.Items.DeleteItem:item-exists#5
 
 Authored path: `Household.Items.DeleteItem`.
-- Covered by [Household](../design/compositions/Household.md), line 14.
-- Covered by [Household](../design/compositions/Household.md), line 22.
+- Covered by [Household](../design/compositions/Household.md), line 21.
+- Covered by [Household](../design/compositions/Household.md), line 29.
 
 ```reaction
-when ItemTracking.remove (item), asked by Household.Items.DeleteItem#3
+when ItemTracking.remove (item), asked by Household.Items.DeleteItem:item-exists#4
 where
-  earlier, Sessioning.current (now: occurredAt, session, subject: username), asked by Household.Items.DeleteItem
-then
-  Logging.record (action: "delete_item", actor: username, detail: "Deleted a communal item", occurredAt)
-```
-
-### Household.Items.DeleteItem#5
-
-Authored path: `Household.Items.DeleteItem`.
-- Covered by [Household](../design/compositions/Household.md), line 14.
-- Covered by [Household](../design/compositions/Household.md), line 22.
-
-```reaction
-when Logging.record (action: "delete_item", actor: username, detail: "Deleted a communal item", occurredAt), asked by Household.Items.DeleteItem#4
-where
-  earlier, StakePaying.removeSplit (item, refund), asked by Household.Items.DeleteItem#2
   earlier, RequestBoundary.request (item, path: "/items/delete", refund, requestId, session)
 then
   RequestBoundary.respond (item, requestId)
 ```
 
+### Household.Items.DeleteItem:item-missing#2
+
+Authored path: `Household.Items.DeleteItem`.
+- Covered by [Household](../design/compositions/Household.md), line 21.
+- Covered by [Household](../design/compositions/Household.md), line 29.
+
+```reaction
+when Sessioning.current (now: occurredAt, session, subject: username), asked by Household.Items.DeleteItem
+where
+  earlier, RequestBoundary.request (item, path: "/items/delete", refund, requestId, session)
+  no ItemTracking._get (item)
+then
+  RequestBoundary.respond (error: "ITEM_NOT_FOUND", requestId)
+```
+
+### Household.Items.LogRefillItem
+
+Authored path: `Household.Items.LogRefillItem`.
+- Covered by [Household](../design/compositions/Household.md), line 12.
+
+```reaction
+when StakePaying.duplicateSplit (item: newItem)
+where
+  occurredAt is the current flow's instant
+  earlier, Sessioning.current (subject: actor)
+  ItemTracking._get (item: newItem) has (name)
+  StakePaying._getSplit (item: newItem) has (costCents)
+  detail is formatItemLogDetail (costCents, name, verb: "Refilled")
+then
+  Logging.record (action: "refill_item", actor, detail, occurredAt)
+```
+
+### Household.Items.LogRegisterItem
+
+Authored path: `Household.Items.LogRegisterItem`.
+- Covered by [Household](../design/compositions/Household.md), line 21.
+
+```reaction
+when StakePaying.registerSplit (costCents, item)
+where
+  occurredAt is the current flow's instant
+  earlier, Sessioning.current (subject: actor)
+  ItemTracking._get (item) has (name)
+  detail is formatItemLogDetail (costCents, name, verb: "Registered")
+then
+  Logging.record (action: "register_item", actor, detail, occurredAt)
+```
+
+### Household.Items.LogRemoveAttribute
+
+Authored path: `Household.Items.LogRemoveAttribute`.
+- Covered by [Household](../design/compositions/Household.md), line 21.
+
+```reaction
+when ItemTracking.removeAttribute (item, key)
+where
+  occurredAt is the current flow's instant
+  earlier, Sessioning.current (subject: actor)
+  ItemTracking._get (item) has (name: itemName)
+  detail is formatAttributeLogDetail (itemName, key, value: "", verb: "Removed")
+then
+  Logging.record (action: "remove_attribute", actor, detail, occurredAt)
+```
+
+### Household.Items.LogUpdateItem
+
+Authored path: `Household.Items.LogUpdateItem`.
+- Covered by [Household](../design/compositions/Household.md), line 21.
+
+```reaction
+when StakePaying.updateCost (costCents, item)
+where
+  occurredAt is the current flow's instant
+  earlier, Sessioning.current (subject: actor)
+  ItemTracking._get (item) has (name)
+  detail is formatItemLogDetail (costCents, name, verb: "Updated")
+then
+  Logging.record (action: "update_item", actor, detail, occurredAt)
+```
+
 ### Household.Items.RefillItem
 
 Authored path: `Household.Items.RefillItem`.
-- Covered by [Household](../design/compositions/Household.md), line 14.
 - Covered by [Household](../design/compositions/Household.md), line 21.
+- Covered by [Household](../design/compositions/Household.md), line 28.
 
 ```reaction
 when RequestBoundary.request (costCents, fronter, path: "/items/refill", requestId, session, sourceItem)
@@ -386,11 +489,11 @@ then
 ### Household.Items.RefillItem:source-exists#2
 
 Authored path: `Household.Items.RefillItem`.
-- Covered by [Household](../design/compositions/Household.md), line 14.
 - Covered by [Household](../design/compositions/Household.md), line 21.
+- Covered by [Household](../design/compositions/Household.md), line 28.
 
 ```reaction
-when Sessioning.current (now: occurredAt, session, subject: username), asked by Household.Items.RefillItem
+when Sessioning.current (now: occurredAt, session), asked by Household.Items.RefillItem
 where
   earlier, RequestBoundary.request (costCents, fronter, path: "/items/refill", requestId, session, sourceItem)
   ItemTracking._get (item: sourceItem) has (name)
@@ -401,8 +504,8 @@ then
 ### Household.Items.RefillItem:source-exists#3
 
 Authored path: `Household.Items.RefillItem`.
-- Covered by [Household](../design/compositions/Household.md), line 14.
 - Covered by [Household](../design/compositions/Household.md), line 21.
+- Covered by [Household](../design/compositions/Household.md), line 28.
 
 ```reaction
 when ItemTracking.register (name, item: newItem), asked by Household.Items.RefillItem:source-exists#2
@@ -415,27 +518,12 @@ then
 ### Household.Items.RefillItem:source-exists#4
 
 Authored path: `Household.Items.RefillItem`.
-- Covered by [Household](../design/compositions/Household.md), line 14.
 - Covered by [Household](../design/compositions/Household.md), line 21.
+- Covered by [Household](../design/compositions/Household.md), line 28.
 
 ```reaction
 when StakePaying.duplicateSplit (costCents, fronter, newItem, sourceItem), asked by Household.Items.RefillItem:source-exists#3
 where
-  earlier, Sessioning.current (now: occurredAt, session, subject: username), asked by Household.Items.RefillItem
-then
-  Logging.record (action: "refill_item", actor: username, detail: "Refilled a communal item with its existing split", occurredAt)
-```
-
-### Household.Items.RefillItem:source-exists#5
-
-Authored path: `Household.Items.RefillItem`.
-- Covered by [Household](../design/compositions/Household.md), line 14.
-- Covered by [Household](../design/compositions/Household.md), line 21.
-
-```reaction
-when Logging.record (action: "refill_item", actor: username, detail: "Refilled a communal item with its existing split", occurredAt), asked by Household.Items.RefillItem:source-exists#4
-where
-  earlier, ItemTracking.register (name, item: newItem), asked by Household.Items.RefillItem:source-exists#2
   earlier, RequestBoundary.request (costCents, fronter, path: "/items/refill", requestId, session, sourceItem)
 then
   RequestBoundary.respond (item: newItem, requestId)
@@ -444,11 +532,11 @@ then
 ### Household.Items.RefillItem:source-missing#2
 
 Authored path: `Household.Items.RefillItem`.
-- Covered by [Household](../design/compositions/Household.md), line 14.
 - Covered by [Household](../design/compositions/Household.md), line 21.
+- Covered by [Household](../design/compositions/Household.md), line 28.
 
 ```reaction
-when Sessioning.current (now: occurredAt, session, subject: username), asked by Household.Items.RefillItem
+when Sessioning.current (now: occurredAt, session), asked by Household.Items.RefillItem
 where
   earlier, RequestBoundary.request (costCents, fronter, path: "/items/refill", requestId, session, sourceItem)
   no ItemTracking._get (item: sourceItem)
@@ -459,8 +547,8 @@ then
 ### Household.Items.RegisterItem
 
 Authored path: `Household.Items.RegisterItem`.
-- Covered by [Household](../design/compositions/Household.md), line 14.
-- Covered by [Household](../design/compositions/Household.md), line 17.
+- Covered by [Household](../design/compositions/Household.md), line 21.
+- Covered by [Household](../design/compositions/Household.md), line 24.
 
 ```reaction
 when RequestBoundary.request (costCents, fronter, location, name, needsRefill, path: "/items/register", requestId, session)
@@ -473,11 +561,11 @@ then
 ### Household.Items.RegisterItem#2
 
 Authored path: `Household.Items.RegisterItem`.
-- Covered by [Household](../design/compositions/Household.md), line 14.
-- Covered by [Household](../design/compositions/Household.md), line 17.
+- Covered by [Household](../design/compositions/Household.md), line 21.
+- Covered by [Household](../design/compositions/Household.md), line 24.
 
 ```reaction
-when Sessioning.current (now: occurredAt, session, subject: username), asked by Household.Items.RegisterItem
+when Sessioning.current (now: occurredAt, session), asked by Household.Items.RegisterItem
 where
   earlier, RequestBoundary.request (costCents, fronter, location, name, needsRefill, path: "/items/register", requestId, session)
 then
@@ -487,8 +575,8 @@ then
 ### Household.Items.RegisterItem#3
 
 Authored path: `Household.Items.RegisterItem`.
-- Covered by [Household](../design/compositions/Household.md), line 14.
-- Covered by [Household](../design/compositions/Household.md), line 17.
+- Covered by [Household](../design/compositions/Household.md), line 21.
+- Covered by [Household](../design/compositions/Household.md), line 24.
 
 ```reaction
 when ItemTracking.register (name, item), asked by Household.Items.RegisterItem#2
@@ -501,8 +589,8 @@ then
 ### Household.Items.RegisterItem#4
 
 Authored path: `Household.Items.RegisterItem`.
-- Covered by [Household](../design/compositions/Household.md), line 14.
-- Covered by [Household](../design/compositions/Household.md), line 17.
+- Covered by [Household](../design/compositions/Household.md), line 21.
+- Covered by [Household](../design/compositions/Household.md), line 24.
 
 ```reaction
 when StakePaying.registerSplit (costCents, fronter, item), asked by Household.Items.RegisterItem#3
@@ -515,8 +603,8 @@ then
 ### Household.Items.RegisterItem#5
 
 Authored path: `Household.Items.RegisterItem`.
-- Covered by [Household](../design/compositions/Household.md), line 14.
-- Covered by [Household](../design/compositions/Household.md), line 17.
+- Covered by [Household](../design/compositions/Household.md), line 21.
+- Covered by [Household](../design/compositions/Household.md), line 24.
 
 ```reaction
 when ItemTracking.setAttribute (item, key: "location", value: location), asked by Household.Items.RegisterItem#4
@@ -529,27 +617,12 @@ then
 ### Household.Items.RegisterItem#6
 
 Authored path: `Household.Items.RegisterItem`.
-- Covered by [Household](../design/compositions/Household.md), line 14.
-- Covered by [Household](../design/compositions/Household.md), line 17.
+- Covered by [Household](../design/compositions/Household.md), line 21.
+- Covered by [Household](../design/compositions/Household.md), line 24.
 
 ```reaction
 when ItemTracking.setAttribute (item, key: "needsRefill", value: needsRefill), asked by Household.Items.RegisterItem#5
 where
-  earlier, Sessioning.current (now: occurredAt, session, subject: username), asked by Household.Items.RegisterItem
-then
-  Logging.record (action: "register_item", actor: username, detail: "Registered a communal item", occurredAt)
-```
-
-### Household.Items.RegisterItem#7
-
-Authored path: `Household.Items.RegisterItem`.
-- Covered by [Household](../design/compositions/Household.md), line 14.
-- Covered by [Household](../design/compositions/Household.md), line 17.
-
-```reaction
-when Logging.record (action: "register_item", actor: username, detail: "Registered a communal item", occurredAt), asked by Household.Items.RegisterItem#6
-where
-  earlier, ItemTracking.register (name, item), asked by Household.Items.RegisterItem#2
   earlier, RequestBoundary.request (costCents, fronter, location, name, needsRefill, path: "/items/register", requestId, session)
 then
   RequestBoundary.respond (item, requestId)
@@ -558,8 +631,8 @@ then
 ### Household.Items.RemoveAttribute
 
 Authored path: `Household.Items.RemoveAttribute`.
-- Covered by [Household](../design/compositions/Household.md), line 14.
-- Covered by [Household](../design/compositions/Household.md), line 20.
+- Covered by [Household](../design/compositions/Household.md), line 21.
+- Covered by [Household](../design/compositions/Household.md), line 27.
 
 ```reaction
 when RequestBoundary.request (item, key, path: "/items/remove-attribute", requestId, session)
@@ -572,11 +645,11 @@ then
 ### Household.Items.RemoveAttribute#2
 
 Authored path: `Household.Items.RemoveAttribute`.
-- Covered by [Household](../design/compositions/Household.md), line 14.
-- Covered by [Household](../design/compositions/Household.md), line 20.
+- Covered by [Household](../design/compositions/Household.md), line 21.
+- Covered by [Household](../design/compositions/Household.md), line 27.
 
 ```reaction
-when Sessioning.current (now: occurredAt, session, subject: username), asked by Household.Items.RemoveAttribute
+when Sessioning.current (now: occurredAt, session), asked by Household.Items.RemoveAttribute
 where
   earlier, RequestBoundary.request (item, key, path: "/items/remove-attribute", requestId, session)
 then
@@ -586,27 +659,12 @@ then
 ### Household.Items.RemoveAttribute#3
 
 Authored path: `Household.Items.RemoveAttribute`.
-- Covered by [Household](../design/compositions/Household.md), line 14.
-- Covered by [Household](../design/compositions/Household.md), line 20.
+- Covered by [Household](../design/compositions/Household.md), line 21.
+- Covered by [Household](../design/compositions/Household.md), line 27.
 
 ```reaction
 when ItemTracking.removeAttribute (item, key), asked by Household.Items.RemoveAttribute#2
 where
-  earlier, Sessioning.current (now: occurredAt, session, subject: username), asked by Household.Items.RemoveAttribute
-then
-  Logging.record (action: "remove_attribute", actor: username, detail: "Removed an item attribute", occurredAt)
-```
-
-### Household.Items.RemoveAttribute#4
-
-Authored path: `Household.Items.RemoveAttribute`.
-- Covered by [Household](../design/compositions/Household.md), line 14.
-- Covered by [Household](../design/compositions/Household.md), line 20.
-
-```reaction
-when Logging.record (action: "remove_attribute", actor: username, detail: "Removed an item attribute", occurredAt), asked by Household.Items.RemoveAttribute#3
-where
-  earlier, ItemTracking.removeAttribute (item, key), asked by Household.Items.RemoveAttribute#2
   earlier, RequestBoundary.request (item, key, path: "/items/remove-attribute", requestId, session)
 then
   RequestBoundary.respond (item, requestId)
@@ -615,7 +673,7 @@ then
 ### Household.Items.ResetRefillStatusOnDuplicate
 
 Authored path: `Household.Items.ResetRefillStatusOnDuplicate`.
-- Covered by [Household](../design/compositions/Household.md), line 5.
+- Covered by [Household](../design/compositions/Household.md), line 12.
 
 ```reaction
 when StakePaying.duplicateSplit (sourceItem, item: newItem)
@@ -627,7 +685,7 @@ then
 ### Household.Items.ResetRefillStatusOnDuplicate#2
 
 Authored path: `Household.Items.ResetRefillStatusOnDuplicate`.
-- Covered by [Household](../design/compositions/Household.md), line 5.
+- Covered by [Household](../design/compositions/Household.md), line 12.
 
 ```reaction
 when ItemTracking.setAttribute (item: newItem, key: "needsRefill", value: "false"), asked by Household.Items.ResetRefillStatusOnDuplicate
@@ -640,8 +698,8 @@ then
 ### Household.Items.SetAttribute
 
 Authored path: `Household.Items.SetAttribute`.
-- Covered by [Household](../design/compositions/Household.md), line 14.
-- Covered by [Household](../design/compositions/Household.md), line 19.
+- Covered by [Household](../design/compositions/Household.md), line 21.
+- Covered by [Household](../design/compositions/Household.md), line 26.
 
 ```reaction
 when RequestBoundary.request (item, key, path: "/items/set-attribute", requestId, session, value)
@@ -651,54 +709,70 @@ then
   Sessioning.current (now: occurredAt, session)
 ```
 
-### Household.Items.SetAttribute#2
+### Household.Items.SetAttribute:item-exists#2
 
 Authored path: `Household.Items.SetAttribute`.
-- Covered by [Household](../design/compositions/Household.md), line 14.
-- Covered by [Household](../design/compositions/Household.md), line 19.
+- Covered by [Household](../design/compositions/Household.md), line 21.
+- Covered by [Household](../design/compositions/Household.md), line 26.
 
 ```reaction
 when Sessioning.current (now: occurredAt, session, subject: username), asked by Household.Items.SetAttribute
+where
+  earlier, RequestBoundary.request (item, key, path: "/items/set-attribute", requestId, session, value)
+  ItemTracking._get (item) has (name: itemName)
+  detail is formatAttributeLogDetail (itemName, key, value, verb: "Set")
+then
+  Logging.record (action: "set_attribute", actor: username, detail, occurredAt)
+```
+
+### Household.Items.SetAttribute:item-exists#3
+
+Authored path: `Household.Items.SetAttribute`.
+- Covered by [Household](../design/compositions/Household.md), line 21.
+- Covered by [Household](../design/compositions/Household.md), line 26.
+
+```reaction
+when Logging.record (action: "set_attribute", actor: username, detail, occurredAt), asked by Household.Items.SetAttribute:item-exists#2
 where
   earlier, RequestBoundary.request (item, key, path: "/items/set-attribute", requestId, session, value)
 then
   ItemTracking.setAttribute (item, key, value)
 ```
 
-### Household.Items.SetAttribute#3
+### Household.Items.SetAttribute:item-exists#4
 
 Authored path: `Household.Items.SetAttribute`.
-- Covered by [Household](../design/compositions/Household.md), line 14.
-- Covered by [Household](../design/compositions/Household.md), line 19.
+- Covered by [Household](../design/compositions/Household.md), line 21.
+- Covered by [Household](../design/compositions/Household.md), line 26.
 
 ```reaction
-when ItemTracking.setAttribute (item, key, value), asked by Household.Items.SetAttribute#2
+when ItemTracking.setAttribute (item, key, value), asked by Household.Items.SetAttribute:item-exists#3
 where
-  earlier, Sessioning.current (now: occurredAt, session, subject: username), asked by Household.Items.SetAttribute
-then
-  Logging.record (action: "set_attribute", actor: username, detail: "Updated an item attribute", occurredAt)
-```
-
-### Household.Items.SetAttribute#4
-
-Authored path: `Household.Items.SetAttribute`.
-- Covered by [Household](../design/compositions/Household.md), line 14.
-- Covered by [Household](../design/compositions/Household.md), line 19.
-
-```reaction
-when Logging.record (action: "set_attribute", actor: username, detail: "Updated an item attribute", occurredAt), asked by Household.Items.SetAttribute#3
-where
-  earlier, ItemTracking.setAttribute (item, key, value), asked by Household.Items.SetAttribute#2
   earlier, RequestBoundary.request (item, key, path: "/items/set-attribute", requestId, session, value)
 then
   RequestBoundary.respond (item, requestId)
 ```
 
+### Household.Items.SetAttribute:item-missing#2
+
+Authored path: `Household.Items.SetAttribute`.
+- Covered by [Household](../design/compositions/Household.md), line 21.
+- Covered by [Household](../design/compositions/Household.md), line 26.
+
+```reaction
+when Sessioning.current (now: occurredAt, session, subject: username), asked by Household.Items.SetAttribute
+where
+  earlier, RequestBoundary.request (item, key, path: "/items/set-attribute", requestId, session, value)
+  no ItemTracking._get (item)
+then
+  RequestBoundary.respond (error: "ITEM_NOT_FOUND", requestId)
+```
+
 ### Household.Items.UpdateItem
 
 Authored path: `Household.Items.UpdateItem`.
-- Covered by [Household](../design/compositions/Household.md), line 14.
-- Covered by [Household](../design/compositions/Household.md), line 18.
+- Covered by [Household](../design/compositions/Household.md), line 21.
+- Covered by [Household](../design/compositions/Household.md), line 25.
 
 ```reaction
 when RequestBoundary.request (costCents, fronter, item, location, name, needsRefill, path: "/items/update", requestId, session)
@@ -711,11 +785,11 @@ then
 ### Household.Items.UpdateItem#2
 
 Authored path: `Household.Items.UpdateItem`.
-- Covered by [Household](../design/compositions/Household.md), line 14.
-- Covered by [Household](../design/compositions/Household.md), line 18.
+- Covered by [Household](../design/compositions/Household.md), line 21.
+- Covered by [Household](../design/compositions/Household.md), line 25.
 
 ```reaction
-when Sessioning.current (now: occurredAt, session, subject: username), asked by Household.Items.UpdateItem
+when Sessioning.current (now: occurredAt, session), asked by Household.Items.UpdateItem
 where
   earlier, RequestBoundary.request (costCents, fronter, item, location, name, needsRefill, path: "/items/update", requestId, session)
 then
@@ -725,8 +799,8 @@ then
 ### Household.Items.UpdateItem#3
 
 Authored path: `Household.Items.UpdateItem`.
-- Covered by [Household](../design/compositions/Household.md), line 14.
-- Covered by [Household](../design/compositions/Household.md), line 18.
+- Covered by [Household](../design/compositions/Household.md), line 21.
+- Covered by [Household](../design/compositions/Household.md), line 25.
 
 ```reaction
 when ItemTracking.rename (item, name), asked by Household.Items.UpdateItem#2
@@ -739,8 +813,8 @@ then
 ### Household.Items.UpdateItem#4
 
 Authored path: `Household.Items.UpdateItem`.
-- Covered by [Household](../design/compositions/Household.md), line 14.
-- Covered by [Household](../design/compositions/Household.md), line 18.
+- Covered by [Household](../design/compositions/Household.md), line 21.
+- Covered by [Household](../design/compositions/Household.md), line 25.
 
 ```reaction
 when ItemTracking.setAttribute (item, key: "location", value: location), asked by Household.Items.UpdateItem#3
@@ -753,8 +827,8 @@ then
 ### Household.Items.UpdateItem#5
 
 Authored path: `Household.Items.UpdateItem`.
-- Covered by [Household](../design/compositions/Household.md), line 14.
-- Covered by [Household](../design/compositions/Household.md), line 18.
+- Covered by [Household](../design/compositions/Household.md), line 21.
+- Covered by [Household](../design/compositions/Household.md), line 25.
 
 ```reaction
 when ItemTracking.setAttribute (item, key: "needsRefill", value: needsRefill), asked by Household.Items.UpdateItem#4
@@ -767,30 +841,167 @@ then
 ### Household.Items.UpdateItem#6
 
 Authored path: `Household.Items.UpdateItem`.
-- Covered by [Household](../design/compositions/Household.md), line 14.
-- Covered by [Household](../design/compositions/Household.md), line 18.
+- Covered by [Household](../design/compositions/Household.md), line 21.
+- Covered by [Household](../design/compositions/Household.md), line 25.
 
 ```reaction
 when StakePaying.updateCost (costCents, fronter, item), asked by Household.Items.UpdateItem#5
 where
-  earlier, Sessioning.current (now: occurredAt, session, subject: username), asked by Household.Items.UpdateItem
-then
-  Logging.record (action: "update_item", actor: username, detail: "Updated communal item details", occurredAt)
-```
-
-### Household.Items.UpdateItem#7
-
-Authored path: `Household.Items.UpdateItem`.
-- Covered by [Household](../design/compositions/Household.md), line 14.
-- Covered by [Household](../design/compositions/Household.md), line 18.
-
-```reaction
-when Logging.record (action: "update_item", actor: username, detail: "Updated communal item details", occurredAt), asked by Household.Items.UpdateItem#6
-where
-  earlier, ItemTracking.rename (item, name), asked by Household.Items.UpdateItem#2
   earlier, RequestBoundary.request (costCents, fronter, item, location, name, needsRefill, path: "/items/update", requestId, session)
 then
   RequestBoundary.respond (item, requestId)
+```
+
+### Household.Membership.DeactivateMember
+
+Authored path: `Household.Membership.DeactivateMember`.
+- Covered by [Household](../design/compositions/Household.md), line 5.
+- Covered by [Household](../design/compositions/Household.md), line 8.
+
+```reaction
+when RequestBoundary.request (account, path: "/members/deactivate", requestId, session)
+where
+  occurredAt is the current flow's instant
+then
+  Sessioning.current (now: occurredAt, session)
+```
+
+### Household.Membership.DeactivateMember:other-member#2
+
+Authored path: `Household.Membership.DeactivateMember`.
+- Covered by [Household](../design/compositions/Household.md), line 5.
+- Covered by [Household](../design/compositions/Household.md), line 8.
+
+```reaction
+when Sessioning.current (now: occurredAt, session, subject: actor), asked by Household.Membership.DeactivateMember
+where
+  earlier, RequestBoundary.request (account, path: "/members/deactivate", requestId, session)
+  (same: false) is checkSameMember (actor, member: account)
+then
+  Authenticating.deactivate (account)
+```
+
+### Household.Membership.DeactivateMember:other-member#3
+
+Authored path: `Household.Membership.DeactivateMember`.
+- Covered by [Household](../design/compositions/Household.md), line 5.
+- Covered by [Household](../design/compositions/Household.md), line 8.
+
+```reaction
+when Authenticating.deactivate (account), asked by Household.Membership.DeactivateMember:other-member#2
+where
+  earlier, RequestBoundary.request (account, path: "/members/deactivate", requestId, session)
+then
+  RequestBoundary.respond (account, requestId)
+```
+
+### Household.Membership.DeactivateMember:self-target#2
+
+Authored path: `Household.Membership.DeactivateMember`.
+- Covered by [Household](../design/compositions/Household.md), line 5.
+- Covered by [Household](../design/compositions/Household.md), line 8.
+
+```reaction
+when Sessioning.current (now: occurredAt, session, subject: actor), asked by Household.Membership.DeactivateMember
+where
+  earlier, RequestBoundary.request (account, path: "/members/deactivate", requestId, session)
+  (same: true) is checkSameMember (actor, member: account)
+then
+  RequestBoundary.respond (error: "CANNOT_DEACTIVATE_SELF", requestId)
+```
+
+### Household.Membership.LogMemberDeactivated
+
+Authored path: `Household.Membership.LogMemberDeactivated`.
+- Covered by [Household](../design/compositions/Household.md), line 5.
+
+```reaction
+when Authenticating.deactivate (account)
+where
+  occurredAt is the current flow's instant
+  earlier, Sessioning.current (subject: actor)
+  detail is formatMemberStatusLogDetail (member: account, verb: "Deactivated")
+then
+  Logging.record (action: "deactivate_member", actor, detail, occurredAt, target: account)
+```
+
+### Household.Membership.LogMemberReactivated
+
+Authored path: `Household.Membership.LogMemberReactivated`.
+- Covered by [Household](../design/compositions/Household.md), line 5.
+
+```reaction
+when Authenticating.reactivate (account)
+where
+  occurredAt is the current flow's instant
+  earlier, Sessioning.current (subject: actor)
+  detail is formatMemberStatusLogDetail (member: account, verb: "Reactivated")
+then
+  Logging.record (action: "reactivate_member", actor, detail, occurredAt, target: account)
+```
+
+### Household.Membership.ReactivateMember
+
+Authored path: `Household.Membership.ReactivateMember`.
+- Covered by [Household](../design/compositions/Household.md), line 5.
+- Covered by [Household](../design/compositions/Household.md), line 9.
+
+```reaction
+when RequestBoundary.request (account, path: "/members/reactivate", requestId, session)
+where
+  occurredAt is the current flow's instant
+then
+  Sessioning.current (now: occurredAt, session)
+```
+
+### Household.Membership.ReactivateMember#2
+
+Authored path: `Household.Membership.ReactivateMember`.
+- Covered by [Household](../design/compositions/Household.md), line 5.
+- Covered by [Household](../design/compositions/Household.md), line 9.
+
+```reaction
+when Sessioning.current (now: occurredAt, session), asked by Household.Membership.ReactivateMember
+where
+  earlier, RequestBoundary.request (account, path: "/members/reactivate", requestId, session)
+then
+  Authenticating.reactivate (account)
+```
+
+### Household.Membership.ReactivateMember#3
+
+Authored path: `Household.Membership.ReactivateMember`.
+- Covered by [Household](../design/compositions/Household.md), line 5.
+- Covered by [Household](../design/compositions/Household.md), line 9.
+
+```reaction
+when Authenticating.reactivate (account), asked by Household.Membership.ReactivateMember#2
+where
+  earlier, RequestBoundary.request (account, path: "/members/reactivate", requestId, session)
+then
+  RequestBoundary.respond (account, requestId)
+```
+
+### Household.MembershipSync.SyncMemberActiveOnDeactivate
+
+Authored path: `Household.MembershipSync.SyncMemberActiveOnDeactivate`.
+- Covered by [Household](../design/compositions/Household.md), line 5.
+
+```reaction
+when Authenticating.deactivate (account)
+then
+  StakePaying.setMemberActive (active: false, member: account)
+```
+
+### Household.MembershipSync.SyncMemberActiveOnReactivate
+
+Authored path: `Household.MembershipSync.SyncMemberActiveOnReactivate`.
+- Covered by [Household](../design/compositions/Household.md), line 5.
+
+```reaction
+when Authenticating.reactivate (account)
+then
+  StakePaying.setMemberActive (active: true, member: account)
 ```
 
 ### Household.MembershipSync.SyncMemberOnRegister
@@ -807,8 +1018,8 @@ then
 ### Household.Overview.GetOverview
 
 Authored path: `Household.Overview.GetOverview`.
-- Covered by [Household](../design/compositions/Household.md), line 7.
-- Covered by [Household](../design/compositions/Household.md), line 10.
+- Covered by [Household](../design/compositions/Household.md), line 14.
+- Covered by [Household](../design/compositions/Household.md), line 17.
 
 ```reaction
 when RequestBoundary.request (path: "/household/overview", requestId, session)
@@ -821,8 +1032,8 @@ then
 ### Household.Overview.GetOverview#2
 
 Authored path: `Household.Overview.GetOverview`.
-- Covered by [Household](../design/compositions/Household.md), line 7.
-- Covered by [Household](../design/compositions/Household.md), line 10.
+- Covered by [Household](../design/compositions/Household.md), line 14.
+- Covered by [Household](../design/compositions/Household.md), line 17.
 
 ```reaction
 when Sessioning.current (now: occurredAt, session, subject: username), asked by Household.Overview.GetOverview
@@ -832,11 +1043,26 @@ then
   RequestBoundary.respond (activity: former "activity feed for (member)" with (member: username), overview: former "household overview", requestId)
 ```
 
+### Household.Payments.LogRecordPayment
+
+Authored path: `Household.Payments.LogRecordPayment`.
+- Covered by [Household](../design/compositions/Household.md), line 32.
+
+```reaction
+when StakePaying.recordPayment (amountCents, payee, payer)
+where
+  occurredAt is the current flow's instant
+  earlier, Sessioning.current (subject: actor)
+  detail is formatPaymentLogDetail (amountCents, payee, payer)
+then
+  Logging.record (action: "record_payment", actor, detail, occurredAt, target: payee)
+```
+
 ### Household.Payments.RecordPayment
 
 Authored path: `Household.Payments.RecordPayment`.
-- Covered by [Household](../design/compositions/Household.md), line 25.
-- Covered by [Household](../design/compositions/Household.md), line 30.
+- Covered by [Household](../design/compositions/Household.md), line 32.
+- Covered by [Household](../design/compositions/Household.md), line 39.
 
 ```reaction
 when RequestBoundary.request (amountCents, path: "/payments/record", payee, payer, requestId, session)
@@ -849,11 +1075,11 @@ then
 ### Household.Payments.RecordPayment#2
 
 Authored path: `Household.Payments.RecordPayment`.
-- Covered by [Household](../design/compositions/Household.md), line 25.
-- Covered by [Household](../design/compositions/Household.md), line 30.
+- Covered by [Household](../design/compositions/Household.md), line 32.
+- Covered by [Household](../design/compositions/Household.md), line 39.
 
 ```reaction
-when Sessioning.current (now: occurredAt, session, subject: username), asked by Household.Payments.RecordPayment
+when Sessioning.current (now: occurredAt, session), asked by Household.Payments.RecordPayment
 where
   earlier, RequestBoundary.request (amountCents, path: "/payments/record", payee, payer, requestId, session)
 then
@@ -863,25 +1089,11 @@ then
 ### Household.Payments.RecordPayment#3
 
 Authored path: `Household.Payments.RecordPayment`.
-- Covered by [Household](../design/compositions/Household.md), line 25.
-- Covered by [Household](../design/compositions/Household.md), line 30.
+- Covered by [Household](../design/compositions/Household.md), line 32.
+- Covered by [Household](../design/compositions/Household.md), line 39.
 
 ```reaction
 when StakePaying.recordPayment (amountCents, payee, payer), asked by Household.Payments.RecordPayment#2
-where
-  earlier, Sessioning.current (now: occurredAt, session, subject: username), asked by Household.Payments.RecordPayment
-then
-  Logging.record (action: "record_payment", actor: username, detail: "Recorded a household debt settlement payment", occurredAt, target: payee)
-```
-
-### Household.Payments.RecordPayment#4
-
-Authored path: `Household.Payments.RecordPayment`.
-- Covered by [Household](../design/compositions/Household.md), line 25.
-- Covered by [Household](../design/compositions/Household.md), line 30.
-
-```reaction
-when Logging.record (action: "record_payment", actor: username, detail: "Recorded a household debt settlement payment", occurredAt, target: payee), asked by Household.Payments.RecordPayment#3
 where
   earlier, RequestBoundary.request (amountCents, path: "/payments/record", payee, payer, requestId, session)
 then
@@ -891,8 +1103,8 @@ then
 ### Household.Stakes.AdjustStake
 
 Authored path: `Household.Stakes.AdjustStake`.
-- Covered by [Household](../design/compositions/Household.md), line 25.
-- Covered by [Household](../design/compositions/Household.md), line 28.
+- Covered by [Household](../design/compositions/Household.md), line 32.
+- Covered by [Household](../design/compositions/Household.md), line 35.
 
 ```reaction
 when RequestBoundary.request (item, manual, member, path: "/stakes/adjust", percentage, requestId, session)
@@ -905,11 +1117,11 @@ then
 ### Household.Stakes.AdjustStake#2
 
 Authored path: `Household.Stakes.AdjustStake`.
-- Covered by [Household](../design/compositions/Household.md), line 25.
-- Covered by [Household](../design/compositions/Household.md), line 28.
+- Covered by [Household](../design/compositions/Household.md), line 32.
+- Covered by [Household](../design/compositions/Household.md), line 35.
 
 ```reaction
-when Sessioning.current (now: occurredAt, session, subject: username), asked by Household.Stakes.AdjustStake
+when Sessioning.current (now: occurredAt, session), asked by Household.Stakes.AdjustStake
 where
   earlier, RequestBoundary.request (item, manual, member, path: "/stakes/adjust", percentage, requestId, session)
 then
@@ -919,37 +1131,128 @@ then
 ### Household.Stakes.AdjustStake#3
 
 Authored path: `Household.Stakes.AdjustStake`.
-- Covered by [Household](../design/compositions/Household.md), line 25.
-- Covered by [Household](../design/compositions/Household.md), line 28.
+- Covered by [Household](../design/compositions/Household.md), line 32.
+- Covered by [Household](../design/compositions/Household.md), line 35.
 
 ```reaction
 when StakePaying.setStakeIndividual (item, manual, member, percentage), asked by Household.Stakes.AdjustStake#2
 where
-  earlier, Sessioning.current (now: occurredAt, session, subject: username), asked by Household.Stakes.AdjustStake
-then
-  Logging.record (action: "adjust_stake", actor: username, detail: "Adjusted a member's share on an item", occurredAt, target: member)
-```
-
-### Household.Stakes.AdjustStake#4
-
-Authored path: `Household.Stakes.AdjustStake`.
-- Covered by [Household](../design/compositions/Household.md), line 25.
-- Covered by [Household](../design/compositions/Household.md), line 28.
-
-```reaction
-when Logging.record (action: "adjust_stake", actor: username, detail: "Adjusted a member's share on an item", occurredAt, target: member), asked by Household.Stakes.AdjustStake#3
-where
-  earlier, StakePaying.setStakeIndividual (item, manual, member, percentage), asked by Household.Stakes.AdjustStake#2
   earlier, RequestBoundary.request (item, manual, member, path: "/stakes/adjust", percentage, requestId, session)
 then
   RequestBoundary.respond (item, requestId)
 ```
 
+### Household.Stakes.AdjustStakeByCents
+
+Authored path: `Household.Stakes.AdjustStakeByCents`.
+- Covered by [Household](../design/compositions/Household.md), line 32.
+- Covered by [Household](../design/compositions/Household.md), line 36.
+
+```reaction
+when RequestBoundary.request (cents, item, manual, member, path: "/stakes/adjust-cents", requestId, session)
+where
+  occurredAt is the current flow's instant
+then
+  Sessioning.current (now: occurredAt, session)
+```
+
+### Household.Stakes.AdjustStakeByCents#2
+
+Authored path: `Household.Stakes.AdjustStakeByCents`.
+- Covered by [Household](../design/compositions/Household.md), line 32.
+- Covered by [Household](../design/compositions/Household.md), line 36.
+
+```reaction
+when Sessioning.current (now: occurredAt, session), asked by Household.Stakes.AdjustStakeByCents
+where
+  earlier, RequestBoundary.request (cents, item, manual, member, path: "/stakes/adjust-cents", requestId, session)
+then
+  StakePaying.setStakeIndividualByCents (cents, item, manual, member)
+```
+
+### Household.Stakes.AdjustStakeByCents#3
+
+Authored path: `Household.Stakes.AdjustStakeByCents`.
+- Covered by [Household](../design/compositions/Household.md), line 32.
+- Covered by [Household](../design/compositions/Household.md), line 36.
+
+```reaction
+when StakePaying.setStakeIndividualByCents (cents, item, manual, member), asked by Household.Stakes.AdjustStakeByCents#2
+where
+  earlier, RequestBoundary.request (cents, item, manual, member, path: "/stakes/adjust-cents", requestId, session)
+then
+  RequestBoundary.respond (item, requestId)
+```
+
+### Household.Stakes.LogAdjustStakeCents
+
+Authored path: `Household.Stakes.LogAdjustStakeCents`.
+- Covered by [Household](../design/compositions/Household.md), line 32.
+
+```reaction
+when StakePaying.setStakeIndividualByCents (cents, item, member)
+where
+  occurredAt is the current flow's instant
+  earlier, Sessioning.current (subject: actor)
+  ItemTracking._get (item) has (name: itemName)
+  detail is formatStakeCentsLogDetail (cents, itemName, member)
+then
+  Logging.record (action: "adjust_stake", actor, detail, occurredAt, target: member)
+```
+
+### Household.Stakes.LogAdjustStakePercent
+
+Authored path: `Household.Stakes.LogAdjustStakePercent`.
+- Covered by [Household](../design/compositions/Household.md), line 32.
+
+```reaction
+when StakePaying.setStakeIndividual (item, member, percentage)
+where
+  occurredAt is the current flow's instant
+  earlier, Sessioning.current (subject: actor)
+  ItemTracking._get (item) has (name: itemName)
+  detail is formatStakePercentLogDetail (itemName, member, percentage)
+then
+  Logging.record (action: "adjust_stake", actor, detail, occurredAt, target: member)
+```
+
+### Household.Stakes.LogOverrideStake
+
+Authored path: `Household.Stakes.LogOverrideStake`.
+- Covered by [Household](../design/compositions/Household.md), line 32.
+
+```reaction
+when StakePaying.setStake (item)
+where
+  occurredAt is the current flow's instant
+  earlier, Sessioning.current (subject: actor)
+  ItemTracking._get (item) has (name: itemName)
+  detail is formatOverrideLogDetail (itemName)
+then
+  Logging.record (action: "override_stake", actor, detail, occurredAt)
+```
+
+### Household.Stakes.LogOverrideStakeCents
+
+Authored path: `Household.Stakes.LogOverrideStakeCents`.
+- Covered by [Household](../design/compositions/Household.md), line 32.
+
+```reaction
+when StakePaying.setStakeByCents (item)
+where
+  occurredAt is the current flow's instant
+  earlier, Sessioning.current (subject: actor)
+  ItemTracking._get (item) has (name: itemName)
+  detail is formatOverrideLogDetail (itemName)
+then
+  Logging.record (action: "override_stake", actor, detail, occurredAt)
+```
+
 ### Household.Stakes.OverrideStake
 
 Authored path: `Household.Stakes.OverrideStake`.
-- Covered by [Household](../design/compositions/Household.md), line 25.
-- Covered by [Household](../design/compositions/Household.md), line 29.
+- Covered by [Household](../design/compositions/Household.md), line 32.
+- Covered by [Household](../design/compositions/Household.md), line 37.
 
 ```reaction
 when RequestBoundary.request (item, path: "/stakes/override", requestId, session, shares)
@@ -962,11 +1265,11 @@ then
 ### Household.Stakes.OverrideStake#2
 
 Authored path: `Household.Stakes.OverrideStake`.
-- Covered by [Household](../design/compositions/Household.md), line 25.
-- Covered by [Household](../design/compositions/Household.md), line 29.
+- Covered by [Household](../design/compositions/Household.md), line 32.
+- Covered by [Household](../design/compositions/Household.md), line 37.
 
 ```reaction
-when Sessioning.current (now: occurredAt, session, subject: username), asked by Household.Stakes.OverrideStake
+when Sessioning.current (now: occurredAt, session), asked by Household.Stakes.OverrideStake
 where
   earlier, RequestBoundary.request (item, path: "/stakes/override", requestId, session, shares)
 then
@@ -976,28 +1279,55 @@ then
 ### Household.Stakes.OverrideStake#3
 
 Authored path: `Household.Stakes.OverrideStake`.
-- Covered by [Household](../design/compositions/Household.md), line 25.
-- Covered by [Household](../design/compositions/Household.md), line 29.
+- Covered by [Household](../design/compositions/Household.md), line 32.
+- Covered by [Household](../design/compositions/Household.md), line 37.
 
 ```reaction
 when StakePaying.setStake (item, shares), asked by Household.Stakes.OverrideStake#2
 where
-  earlier, Sessioning.current (now: occurredAt, session, subject: username), asked by Household.Stakes.OverrideStake
+  earlier, RequestBoundary.request (item, path: "/stakes/override", requestId, session, shares)
 then
-  Logging.record (action: "override_stake", actor: username, detail: "Overrode the full stake distribution for an item", occurredAt)
+  RequestBoundary.respond (item, requestId)
 ```
 
-### Household.Stakes.OverrideStake#4
+### Household.Stakes.OverrideStakeByCents
 
-Authored path: `Household.Stakes.OverrideStake`.
-- Covered by [Household](../design/compositions/Household.md), line 25.
-- Covered by [Household](../design/compositions/Household.md), line 29.
+Authored path: `Household.Stakes.OverrideStakeByCents`.
+- Covered by [Household](../design/compositions/Household.md), line 32.
+- Covered by [Household](../design/compositions/Household.md), line 38.
 
 ```reaction
-when Logging.record (action: "override_stake", actor: username, detail: "Overrode the full stake distribution for an item", occurredAt), asked by Household.Stakes.OverrideStake#3
+when RequestBoundary.request (item, path: "/stakes/override-cents", requestId, session, shares)
 where
-  earlier, StakePaying.setStake (item, shares), asked by Household.Stakes.OverrideStake#2
-  earlier, RequestBoundary.request (item, path: "/stakes/override", requestId, session, shares)
+  occurredAt is the current flow's instant
+then
+  Sessioning.current (now: occurredAt, session)
+```
+
+### Household.Stakes.OverrideStakeByCents#2
+
+Authored path: `Household.Stakes.OverrideStakeByCents`.
+- Covered by [Household](../design/compositions/Household.md), line 32.
+- Covered by [Household](../design/compositions/Household.md), line 38.
+
+```reaction
+when Sessioning.current (now: occurredAt, session), asked by Household.Stakes.OverrideStakeByCents
+where
+  earlier, RequestBoundary.request (item, path: "/stakes/override-cents", requestId, session, shares)
+then
+  StakePaying.setStakeByCents (item, shares)
+```
+
+### Household.Stakes.OverrideStakeByCents#3
+
+Authored path: `Household.Stakes.OverrideStakeByCents`.
+- Covered by [Household](../design/compositions/Household.md), line 32.
+- Covered by [Household](../design/compositions/Household.md), line 38.
+
+```reaction
+when StakePaying.setStakeByCents (item, shares), asked by Household.Stakes.OverrideStakeByCents#2
+where
+  earlier, RequestBoundary.request (item, path: "/stakes/override-cents", requestId, session, shares)
 then
   RequestBoundary.respond (item, requestId)
 ```
@@ -1260,6 +1590,10 @@ not listed here have no explicit input contract.
 - `/items/set-attribute` — requires `session`, `item`, `key`, `value`
 - `/items/update` — requires `session`, `item`, `name`, `costCents`, `location`, `needsRefill`; fills `fronter` with "" when absent
 - `/logs/list` — requires `session`
+- `/members/deactivate` — requires `session`, `account`
+- `/members/reactivate` — requires `session`, `account`
 - `/payments/record` — requires `session`, `payer`, `payee`, `amountCents`
 - `/stakes/adjust` — requires `session`, `item`, `member`, `percentage`; fills `manual` with true when absent
+- `/stakes/adjust-cents` — requires `session`, `item`, `member`, `cents`; fills `manual` with true when absent
 - `/stakes/override` — requires `session`, `item`, `shares`
+- `/stakes/override-cents` — requires `session`, `item`, `shares`

@@ -4,6 +4,7 @@ import {
   api,
   formatCents,
   formatClientError,
+  formatPct,
   getAttr,
   parseDollarsToCents,
   type ActivityEntry,
@@ -271,6 +272,22 @@ async function handleRecordPayment() {
   }
 }
 
+async function handleToggleMemberActive(member: string, currentlyActive: boolean) {
+  globalError.value = "";
+  try {
+    const res = currentlyActive
+      ? await api.members.deactivate({ account: member })
+      : await api.members.reactivate({ account: member });
+    if ("error" in res) {
+      globalError.value = formatClientError(res);
+      return;
+    }
+    await loadOverview();
+  } catch (err) {
+    globalError.value = formatClientError(err);
+  }
+}
+
 function handleItemDeleted() {
   selectedItemId.value = null;
   void loadOverview();
@@ -331,10 +348,11 @@ onMounted(() => {
           </div>
 
           <div class="balances-strip">
-            <div v-for="b in balances" :key="b.member" class="balance-chip">
+            <div v-for="b in balances" :key="b.member" :class="['balance-chip', { inactive: !b.active }]">
               <span class="balance-name">
                 {{ b.member }}{{ b.member === currentUser ? " (you)" : "" }}
               </span>
+              <span v-if="!b.active" class="inactive-pill">inactive</span>
               <span
                 :class="[
                   'balance-amount',
@@ -343,6 +361,14 @@ onMounted(() => {
               >
                 {{ formatCents(b.netBalanceCents, true) }}
               </span>
+              <button
+                v-if="b.member !== currentUser"
+                type="button"
+                class="btn-mini"
+                @click="handleToggleMemberActive(b.member, b.active)"
+              >
+                {{ b.active ? "Deactivate" : "Reactivate" }}
+              </button>
             </div>
           </div>
 
@@ -426,7 +452,7 @@ onMounted(() => {
                 </div>
                 <div class="share-pills">
                   <span v-for="s in item.shares" :key="s.member" class="share-pill">
-                    {{ s.member }} {{ s.percentage.toFixed(0) }}%
+                    {{ s.member }} {{ formatPct(s.percentage) }} ({{ formatCents(s.shareCents) }})
                   </span>
                 </div>
               </button>
@@ -524,7 +550,7 @@ onMounted(() => {
               <span>Paid By</span>
               <select v-model="newItemFronter">
                 <option value="">None (only for $0.00)</option>
-                <option v-for="b in balances" :key="b.member" :value="b.member">
+                <option v-for="b in balances.filter((m) => m.active)" :key="b.member" :value="b.member">
                   {{ b.member }}
                 </option>
               </select>
@@ -677,6 +703,25 @@ onMounted(() => {
   display: flex;
   align-items: center;
   gap: 0.65rem;
+}
+.balance-chip.inactive {
+  opacity: 0.72;
+}
+.inactive-pill {
+  background: #e4e7eb;
+  color: #52606d;
+  font-size: 0.72rem;
+  font-weight: 600;
+  padding: 0.1rem 0.4rem;
+  border-radius: 999px;
+}
+.btn-mini {
+  border: 1px solid #cbd2d9;
+  background: #fff;
+  border-radius: 5px;
+  font-size: 0.75rem;
+  padding: 0.15rem 0.45rem;
+  cursor: pointer;
 }
 .balance-name {
   font-weight: 600;
