@@ -1,0 +1,39 @@
+{
+  "name": "communal-item-tracker",
+  "private": true,
+  "type": "module",
+  "packageManager": "bun@1.4.5",
+  "dependencies": {
+    "@mit-sdg/sync-engine": "1.2.0",
+    "@mit-sdg/sync-engine-http": "1.2.0",
+    "mongodb": "^7.9.1"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.3.4",
+    "@types/node": "^24.0.0",
+    "mongodb-memory-server": "^11.4.0",
+    "typescript": ">=6 <7"
+  },
+  "overrides": {
+    "bson": "7.2.0"
+  },
+  "scripts": {
+    "generate": "sync-engine artifacts pin",
+    "check": "sync-engine check && sync-engine artifacts check && tsc --noEmit",
+    "check:design": "sync-engine check-design design/concepts/*.md design/types.md design/compositions/*.md",
+    "start": "bun src/main.ts",
+    "build": "bun run --cwd frontend build",
+    "dev": "bun run db:up && bun run --parallel dev:backend dev:frontend",
+    "dev:backend": "bun --watch src/main.ts",
+    "dev:frontend": "bun --cwd frontend dev",
+    "preview": "bun run db:up && bun run build && NODE_ENV=production PORT=3000 PUBLIC_ORIGIN=http://127.0.0.1:3000 bun run start",
+    "db:up": "podman compose up -d mongo && bun scripts/check-db.ts --wait",
+    "db:down": "podman compose down",
+    "db:reset": "podman compose down -v && bun run db:up",
+    "db:logs": "podman compose logs mongo",
+    "db:shell": "podman compose exec mongo mongosh -u dev -p dev",
+    "db:check": "bun scripts/check-db.ts",
+    "test": "bun test",
+    "test:memory": "TEST_MONGO=memory bun test"
+  }
+}
