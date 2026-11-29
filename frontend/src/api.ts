@@ -46,7 +46,7 @@ export function formatClientError(result: { error: string } | HttpClientError | 
       case "NOT_FOUND":
         return "The requested item, attribute, or member could not be found.";
       case "FORBIDDEN":
-        return "This account is inactive or action is not permitted.";
+        return "This account is inactive, or the request origin is not permitted.";
       case "INVALID_REQUEST":
         return "Please check your inputs—one or more fields are invalid.";
       default:

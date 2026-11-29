@@ -35,13 +35,38 @@ export const communalPublicErrors: Readonly<Record<string, HttpPublicErrorCatego
     INVALID_LOG_ENTRY: "INVALID_REQUEST",
   });
 
+function isLoopbackHost(hostname: string): boolean {
+  return hostname === "localhost" || hostname === "127.0.0.1" || hostname === "[::1]";
+}
+
+function localOriginAllowlist(publicOrigin: string): string[] | undefined {
+  const parsed = new URL(publicOrigin);
+  if (!isLoopbackHost(parsed.hostname)) {
+    return undefined;
+  }
+  const backendPort = process.env.PORT ?? "3000";
+  return [
+    ...new Set([
+      parsed.origin,
+      "http://localhost:5173",
+      "http://127.0.0.1:5173",
+      "http://localhost:3000",
+      "http://127.0.0.1:3000",
+      `http://localhost:${backendPort}`,
+      `http://127.0.0.1:${backendPort}`,
+    ]),
+  ];
+}
+
 export function createCommunalHttpPolicy(
   publicOrigin: string = process.env.PUBLIC_ORIGIN ?? "http://localhost:5173",
 ): HttpPolicy {
+  const allowedOrigins = localOriginAllowlist(publicOrigin);
   return httpPolicy({
     publicOrigin,
     basePath: "/api",
     publicErrors: communalPublicErrors,
+    ...(allowedOrigins ? { requestOrigins: { allowed: allowedOrigins } } : {}),
     cookies: {
       session: {
         name: "communal-session",

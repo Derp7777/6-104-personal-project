@@ -29,14 +29,15 @@ async function postJson(
   path: string,
   body: unknown,
   cookie?: string,
+  origin = "http://localhost:5173",
 ) {
   const headers: Record<string, string> = {
     "Content-Type": "application/json",
-    Origin: "http://localhost:5173",
+    Origin: origin,
   };
   if (cookie) headers.Cookie = cookie;
   const res = await handler(
-    new Request(`http://localhost:5173/api${path}`, {
+    new Request(`${origin}/api${path}`, {
       method: "POST",
       headers,
       body: JSON.stringify(body),
@@ -280,4 +281,33 @@ test("Full P2 user journey through assembled HTTP boundary from empty DB", async
   // Sign out ends session
   expect((await postJson(handler, "/auth/sign-out", {}, aliceCookie)).status).toBe(200);
   expect((await postJson(handler, "/auth/current", {}, aliceCookie)).status).toBe(401);
+});
+
+test("Local loopback origins are permitted for cookie-protected routes while external origins are rejected", async () => {
+  const application = assembleApplication(testDb.db);
+  const gateway = createGateway({ application });
+  const policy = createCommunalHttpPolicy();
+  const handler = createHttpHandler({ application, gateway, policy });
+
+  // Untrusted external origin is rejected with 403 FORBIDDEN
+  const evil = await postJson(
+    handler,
+    "/auth/bootstrap",
+    { username: "alice", password: "password123" },
+    undefined,
+    "https://evil.example",
+  );
+  expect(evil.status).toBe(403);
+  expect(evil.json).toEqual({ error: "FORBIDDEN" });
+
+  // Loopback origins (e.g. 127.0.0.1:3000 or 127.0.0.1:5173) succeed
+  const ok = await postJson(
+    handler,
+    "/auth/bootstrap",
+    { username: "alice", password: "password123" },
+    undefined,
+    "http://127.0.0.1:3000",
+  );
+  expect(ok.status).toBe(200);
+  expect(ok.json).toEqual({ account: "alice" });
 });
