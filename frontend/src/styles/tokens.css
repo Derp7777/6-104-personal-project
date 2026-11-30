@@ -1,0 +1,73 @@
+:root {
+  --bg-canvas: #f5f3ee;
+  --bg-surface: #ffffff;
+  --bg-subtle: #faf9f6;
+  --bg-muted: #f0ede5;
+
+  --border-subtle: #e5e1d8;
+  --border-strong: #cfc9bc;
+
+  --ink-primary: #1a202c;
+  --ink-secondary: #475569;
+  --ink-muted: #64748b;
+
+  --accent: #1d4ed8;
+  --accent-hover: #1e40af;
+  --accent-soft: #eff4ff;
+  --accent-border: #bfdbfe;
+
+  --pos: #157347;
+  --pos-bg: #ecfdf3;
+  --pos-border: #abefc6;
+
+  --neg: #b42318;
+  --neg-bg: #fef3f2;
+  --neg-border: #fecdca;
+
+  --warn: #92400e;
+  --warn-bg: #fef3c7;
+  --warn-border: #fde68a;
+
+  --info: #075985;
+  --info-bg: #e0f2fe;
+
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 14px;
+
+  --shadow-sm: 0 1px 2px rgba(26, 32, 44, 0.05);
+  --shadow-md: 0 4px 16px rgba(15, 23, 42, 0.06);
+  --shadow-lg: 0 20px 45px rgba(15, 23, 42, 0.18);
+
+  --font-sans: "Plus Jakarta Sans", "Inter", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--bg-canvas);
+  color: var(--ink-primary);
+  font-family: var(--font-sans);
+  line-height: 1.45;
+  -webkit-font-smoothing: antialiased;
+}
+
+button,
+input,
+select {
+  font: inherit;
+  color: inherit;
+}
+
+button:focus-visible,
+input:focus-visible,
+select:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}

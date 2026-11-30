@@ -47,6 +47,9 @@ record(actor: Actor, action: String, detail: String, occurredAt: DateTime, targe
 _listRecent(limit?: Number) : many (entry: Entry, actor: Actor, action: String, detail: String, target: Subject | null, occurredAt: DateTime)
   answers recent Entries ordered deterministically newest-first (by occurredAt descending, then insertion order descending), bounded by limit if provided
 
+_listInRange(startTime?: DateTime, endTime?: DateTime, limit?: Number) : many (entry: Entry, actor: Actor, action: String, detail: String, target: Subject | null, occurredAt: DateTime)
+  answers Entries whose occurredAt is within [startTime, endTime] inclusive (unbounded on either side when omitted), ordered deterministically newest-first (by occurredAt descending, then insertion order descending), bounded by limit if provided (no rows when startTime is after endTime)
+
 _forTarget(target: Subject) : many (entry: Entry, actor: Actor, action: String, detail: String, occurredAt: DateTime)
   answers Entries whose target equals target and whose actor differs from target, ordered deterministically newest-first
 ```

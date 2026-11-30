@@ -143,17 +143,18 @@ async function handleSubmit() {
   max-width: 26rem;
   margin: 4rem auto;
   padding: 2rem;
-  background: #fff;
-  border: 1px solid #d9e0e6;
-  border-radius: 12px;
-  box-shadow: 0 4px 16px rgba(15, 23, 42, 0.06);
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-md);
 }
 .auth-header h2 {
   margin: 0 0 0.5rem;
   font-size: 1.35rem;
+  letter-spacing: -0.01em;
 }
 .muted {
-  color: #52606d;
+  color: var(--ink-secondary);
   font-size: 0.92rem;
   margin: 0 0 1.25rem;
 }
@@ -171,28 +172,32 @@ async function handleSubmit() {
 }
 .field input {
   padding: 0.55rem 0.75rem;
-  border: 1px solid #cbd2d9;
-  border-radius: 6px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--bg-surface);
   font-size: 0.95rem;
 }
 .hint-error,
 .alert-error {
   margin: 0;
   font-size: 0.88rem;
-  color: #b42318;
-  background: #fef3f2;
-  border: 1px solid #fecdca;
-  border-radius: 6px;
+  color: var(--neg);
+  background: var(--neg-bg);
+  border: 1px solid var(--neg-border);
+  border-radius: var(--radius-sm);
   padding: 0.5rem 0.75rem;
 }
 .btn-primary {
   padding: 0.65rem 1rem;
-  background: #1f5eff;
+  background: var(--accent);
   color: #fff;
   border: none;
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   font-weight: 600;
   cursor: pointer;
+}
+.btn-primary:hover:not(:disabled) {
+  background: var(--accent-hover);
 }
 .btn-primary:disabled {
   opacity: 0.6;

@@ -1,9 +1,12 @@
+import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { afterAll, beforeAll, beforeEach, expect, test } from "bun:test";
 import { createGateway } from "@mit-sdg/sync-engine/boundary";
 import { createHttpHandler } from "@mit-sdg/sync-engine-http/handler";
 import { assembleApplication } from "../../src/assembly.ts";
 import { createCommunalHttpPolicy } from "../../src/http.ts";
-import { createHealthHandler } from "../../src/server.ts";
+import { createHealthHandler, createStaticHandler } from "../../src/server.ts";
 import { openTestDb, type TestDb } from "../test-db.ts";
 
 let testDb: TestDb;
@@ -578,4 +581,116 @@ test("Local loopback origins are permitted for cookie-protected routes while ext
   );
   expect(ok.status).toBe(200);
   expect(ok.json).toEqual({ account: "alice" });
+});
+
+test("CleanupOrphanItemOnSplitRefusal, /logs/list time-range filtering, and static handler guards", async () => {
+  const baseMs = Date.now();
+  let offsetMs = 0;
+  const clock = () => new Date(baseMs + offsetMs);
+  const application = assembleApplication(testDb.db, clock);
+  const gateway = createGateway({ application });
+  const policy = createCommunalHttpPolicy("http://localhost:5173");
+  const handler = createHttpHandler({ application, gateway, policy });
+
+  const boot = await postJson(handler, "/auth/bootstrap", {
+    username: "alice",
+    password: "password123",
+  });
+  expect(boot.status).toBe(200);
+  const aliceCookie = extractCookie(boot.headers.get("set-cookie"));
+
+  // Registering an item with a missing fronter must fail AND trigger CleanupOrphanItemOnSplitRefusal
+  const badRegister = await postJson(
+    handler,
+    "/items/register",
+    { name: "Ghost Item", costCents: 500, fronter: "nobody" },
+    aliceCookie,
+  );
+  expect(badRegister.status).toBe(400);
+  const afterBad = await postJson(handler, "/household/overview", {}, aliceCookie);
+  expect((afterBad.json as { overview: { items: unknown[] } }).overview.items).toEqual([]);
+
+  // Register items at distinct timestamps for time-range log filtering
+  offsetMs = 60 * 60 * 1000; // +1h
+  const tDish = new Date(baseMs + offsetMs);
+  await postJson(
+    handler,
+    "/items/register",
+    { name: "Dish Soap", costCents: 400, fronter: "alice" },
+    aliceCookie,
+  );
+
+  offsetMs = 4 * 60 * 60 * 1000; // +4h
+  await postJson(
+    handler,
+    "/items/register",
+    { name: "Trash Bags", costCents: 1200, fronter: "alice" },
+    aliceCookie,
+  );
+
+  // Unfiltered /logs/list includes bootstrap + both items
+  const allLogs = await postJson(handler, "/logs/list", {}, aliceCookie);
+  expect(allLogs.status).toBe(200);
+  expect(
+    (allLogs.json as { activity: { entries: unknown[] } }).activity.entries.length,
+  ).toBe(3);
+
+  // Bounded range [+30m, +2h] returns only Dish Soap
+  const midLogs = await postJson(
+    handler,
+    "/logs/list",
+    {
+      startTime: new Date(tDish.getTime() - 30 * 60 * 1000).toISOString(),
+      endTime: new Date(tDish.getTime() + 60 * 60 * 1000).toISOString(),
+    },
+    aliceCookie,
+  );
+  expect(midLogs.status).toBe(200);
+  const midEntries = (
+    midLogs.json as { activity: { entries: Array<{ detail: string }> } }
+  ).activity.entries;
+  expect(midEntries.length).toBe(1);
+  expect(midEntries[0]?.detail).toContain("Dish Soap");
+
+  // Inverted or malformed range returns 400
+  const inverted = await postJson(
+    handler,
+    "/logs/list",
+    {
+      startTime: new Date(baseMs + 5 * 60 * 60 * 1000).toISOString(),
+      endTime: new Date(baseMs).toISOString(),
+    },
+    aliceCookie,
+  );
+  expect(inverted.status).toBe(400);
+
+  const malformed = await postJson(
+    handler,
+    "/logs/list",
+    { startTime: "not-a-date", endTime: "" },
+    aliceCookie,
+  );
+  expect(malformed.status).toBe(400);
+
+  // Static handler verifies method guards, path traversal protection, cache headers, and SPA fallback
+  const tmpDist = mkdtempSync(join(tmpdir(), "cit-dist-"));
+  try {
+    mkdirSync(join(tmpDist, "assets"), { recursive: true });
+    writeFileSync(join(tmpDist, "index.html"), "<html>ok</html>");
+    writeFileSync(join(tmpDist, "assets", "app.js"), "console.log(1);");
+    const staticHandler = createStaticHandler(tmpDist);
+
+    expect((await staticHandler(new Request("http://localhost/", { method: "POST" }))).status).toBe(
+      405,
+    );
+    expect((await staticHandler(new Request("http://localhost/..%2F.env"))).status).toBe(403);
+    const assetRes = await staticHandler(new Request("http://localhost/assets/app.js"));
+    expect(assetRes.status).toBe(200);
+    expect(assetRes.headers.get("cache-control")).toContain("immutable");
+    const spaRes = await staticHandler(new Request("http://localhost/items/123"));
+    expect(spaRes.status).toBe(200);
+    expect(await spaRes.text()).toBe("<html>ok</html>");
+  } finally {
+    rmSync(tmpDist, { recursive: true, force: true });
+  }
 });

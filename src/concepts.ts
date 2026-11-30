@@ -87,6 +87,22 @@ export const applicationConceptSet = conceptSet(
       actor: string;
       member: string;
     }): { same: boolean } => ({ same: actor === member }),
+
+    parseLogTimeRange: ({
+      startTime,
+      endTime,
+    }: {
+      startTime: string;
+      endTime: string;
+    }): { start: Date; end: Date } => {
+      const trimmedStart = startTime.trim();
+      const trimmedEnd = endTime.trim();
+      const start =
+        trimmedStart.length > 0 ? new Date(trimmedStart) : new Date("0001-01-01T00:00:00.000Z");
+      const end =
+        trimmedEnd.length > 0 ? new Date(trimmedEnd) : new Date("9999-12-31T23:59:59.999Z");
+      return { start, end };
+    },
   },
 );
 

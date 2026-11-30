@@ -11,7 +11,7 @@ Household.Membership.ReactivateMember at /members/reactivate
 
 When an item is refilled via `StakePaying.duplicateSplit`, [the attribute copy reaction](reaction:Household.Items.CopyAttributesOnRefill) copies the source item's descriptive attributes onto the newly created item, [the refill status reset reaction](reaction:Household.Items.ResetRefillStatusOnDuplicate) clears `needsRefill` on both items once attributes settle, and [the refill logging reaction](reaction:Household.Items.LogRefillItem) records the formatted refill entry. If initial split registration refuses when adding a new item, [the orphan cleanup reaction](reaction:Household.Items.CleanupOrphanItemOnSplitRefusal) removes the partially created item from `ItemTracking`.
 
-Reading the dashboard uses the [household overview former](former:Household.Overview.HouseholdOverview) and [activity feed former](former:Household.Activity.ActivityFeed) inside [getting the household overview](reaction:Household.Overview.GetOverview) and [listing activity logs](reaction:Household.Activity.ListActivity).
+Reading the dashboard uses the [household overview former](former:Household.Overview.HouseholdOverview) and [activity feed former](former:Household.Activity.ActivityFeed) inside [getting the household overview](reaction:Household.Overview.GetOverview), and uses [the filtered activity feed former](former:Household.Activity.FilteredActivityFeed) with optional ISO `startTime` and `endTime` bounds inside [listing activity logs](reaction:Household.Activity.ListActivity).
 
 ```endpoints
 Household.Overview.GetOverview at /household/overview
@@ -58,4 +58,6 @@ formatMemberStatusLogDetail(verb: String, member: String) : String
   Formats a member activation or deactivation log detail string naming the member.
 checkSameMember(actor: String, member: String) : SameMemberResult
   Returns { same: true } when actor equals member and { same: false } otherwise.
+parseLogTimeRange(startTime: String, endTime: String) : LogTimeRange
+  Parses optional ISO timestamp strings into inclusive { start: DateTime, end: DateTime } bounds defaulting to the full epoch-to-9999 span when empty.
 ```

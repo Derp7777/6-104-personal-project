@@ -32,6 +32,12 @@ function isNonNegInt(value: unknown): value is number {
   return typeof value === "number" && Number.isInteger(value) && value >= 0;
 }
 
+function isOptionalIsoDate(value: unknown): value is string {
+  if (typeof value !== "string" || value.length > 64) return false;
+  const trimmed = value.trim();
+  return trimmed.length === 0 || !Number.isNaN(Date.parse(trimmed));
+}
+
 export const emptyInput = validator(
   (value) => Object.keys(value).length === 0,
   "request body must be empty",
@@ -265,3 +271,20 @@ export const activityOutput = validator(
   (value) => hasOnly(value, ["activity"]) && isRecord(value.activity),
   "response must contain activity",
 );
+
+export const listActivityInput = validator((value) => {
+  if (
+    !hasOnly(value, ["session", "startTime", "endTime"]) ||
+    !fromCookie(value) ||
+    !isOptionalIsoDate(value.startTime) ||
+    !isOptionalIsoDate(value.endTime)
+  ) {
+    return false;
+  }
+  const s = (value.startTime as string).trim();
+  const e = (value.endTime as string).trim();
+  if (s.length > 0 && e.length > 0 && Date.parse(s) > Date.parse(e)) {
+    return false;
+  }
+  return true;
+}, "invalid activity filter range");

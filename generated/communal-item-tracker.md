@@ -81,6 +81,7 @@ Defined in [Logging](../design/concepts/Logging.md), line 1.
 #### Queries
 
 - `_listRecent(limit?: Number) : many (entry: Entry, actor: Actor, action: String, detail: String, target: Subject | null, occurredAt: DateTime)`
+- `_listInRange(startTime?: DateTime, endTime?: DateTime, limit?: Number) : many (entry: Entry, actor: Actor, action: String, detail: String, target: Subject | null, occurredAt: DateTime)`
 - `_forTarget(target: Subject) : many (entry: Entry, actor: Actor, action: String, detail: String, occurredAt: DateTime)`
 
 #### Instances
@@ -185,6 +186,7 @@ Defined in [StakePaying](../design/concepts/StakePaying.md), line 1.
 - `formatPaymentLogDetail(payer: String, payee: String, amountCents: Number) : String` — [Household](../design/compositions/Household.md), line 55.
 - `formatStakeCentsLogDetail(itemName: String, member: String, cents: Number) : String` — [Household](../design/compositions/Household.md), line 51.
 - `formatStakePercentLogDetail(itemName: String, member: String, percentage: Number) : String` — [Household](../design/compositions/Household.md), line 49.
+- `parseLogTimeRange(startTime: String, endTime: String) : LogTimeRange` — [Household](../design/compositions/Household.md), line 61.
 
 ## Formers
 
@@ -200,6 +202,31 @@ Authored path: `Household.Activity.ActivityFeed`.
 Former "activity feed for (member)" — inputs (member); bindings (entry, actor, action, detail, target, occurredAt, notifEntry, notifActor, notifAction, notifDetail, notifOccurredAt); promises exactly one record — forms:
   a record of
     entries: each Logging._listRecent (limit: 50) has (action, actor, detail, entry, occurredAt, target)
+      form a record of
+        action
+        actor
+        detail
+        entry
+        occurredAt
+        target
+    notifications: each Logging._forTarget (target: member) has (action: notifAction, actor: notifActor, detail: notifDetail, entry: notifEntry, occurredAt: notifOccurredAt)
+      form a record of
+        action: notifAction
+        actor: notifActor
+        detail: notifDetail
+        entry: notifEntry
+        occurredAt: notifOccurredAt
+```
+
+### filtered activity feed for (member)
+
+Authored path: `Household.Activity.FilteredActivityFeed`.
+- Covered by [Household](../design/compositions/Household.md), line 14.
+
+```former
+Former "filtered activity feed for (member)" — inputs (member, startTime, endTime); bindings (entry, actor, action, detail, target, occurredAt, notifEntry, notifActor, notifAction, notifDetail, notifOccurredAt); promises exactly one record — forms:
+  a record of
+    entries: each Logging._listInRange (endTime, limit: 200, startTime) has (action, actor, detail, entry, occurredAt, target)
       form a record of
         action
         actor
@@ -277,9 +304,10 @@ Authored path: `Household.Activity.ListActivity`.
 - Covered by [Household](../design/compositions/Household.md), line 18.
 
 ```reaction
-when RequestBoundary.request (path: "/logs/list", requestId, session)
+when RequestBoundary.request (endTime, path: "/logs/list", requestId, session, startTime)
 where
   occurredAt is the current flow's instant
+  (end: rangeEnd, start: rangeStart) is parseLogTimeRange (endTime, startTime)
 then
   Sessioning.current (now: occurredAt, session)
 ```
@@ -293,9 +321,10 @@ Authored path: `Household.Activity.ListActivity`.
 ```reaction
 when Sessioning.current (now: occurredAt, session, subject: username), asked by Household.Activity.ListActivity
 where
-  earlier, RequestBoundary.request (path: "/logs/list", requestId, session)
+  earlier, RequestBoundary.request (endTime, path: "/logs/list", requestId, session, startTime)
+  (end: rangeEnd, start: rangeStart) is parseLogTimeRange (endTime, startTime)
 then
-  RequestBoundary.respond (activity: former "activity feed for (member)" with (member: username), requestId)
+  RequestBoundary.respond (activity: former "filtered activity feed for (member)" with (endTime: rangeEnd, member: username, startTime: rangeStart), requestId)
 ```
 
 ### Household.Items.CleanupOrphanItemOnSplitRefusal
@@ -304,7 +333,7 @@ Authored path: `Household.Items.CleanupOrphanItemOnSplitRefusal`.
 - Covered by [Household](../design/compositions/Household.md), line 12.
 
 ```reaction
-when refused StakePaying.registerSplit (item)
+when refused StakePaying.registerSplit (item, error: "INVALID_FRONTER")
 then
   ItemTracking.remove (item)
 ```
@@ -1653,7 +1682,7 @@ not listed here have no explicit input contract.
 - `/items/remove-attribute` — requires `session`, `item`, `key`
 - `/items/set-attribute` — requires `session`, `item`, `key`, `value`
 - `/items/update` — requires `session`, `item`, `name`, `costCents`, `location`, `needsRefill`; fills `fronter` with "" when absent
-- `/logs/list` — requires `session`
+- `/logs/list` — requires `session`; fills `endTime` with "" when absent; fills `startTime` with "" when absent
 - `/members/deactivate` — requires `session`, `account`
 - `/members/reactivate` — requires `session`, `account`
 - `/payments/record` — requires `session`, `payer`, `payee`, `amountCents`

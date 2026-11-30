@@ -611,10 +611,11 @@ function splitEquallyOverride() {
 .modal-card {
   width: 100%;
   max-width: 34rem;
-  background: #fff;
-  border-radius: 12px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
   padding: 1.5rem;
-  box-shadow: 0 20px 45px rgba(15, 23, 42, 0.22);
+  box-shadow: var(--shadow-lg);
 }
 .modal-header {
   display: flex;
@@ -626,7 +627,7 @@ function splitEquallyOverride() {
   margin: 0;
 }
 .muted {
-  color: #52606d;
+  color: var(--ink-secondary);
   font-size: 0.88rem;
   margin: 0.25rem 0 0;
 }
@@ -636,7 +637,7 @@ function splitEquallyOverride() {
   align-items: center;
   gap: 0.75rem;
   margin: 1rem 0;
-  border-bottom: 1px solid #e4e7eb;
+  border-bottom: 1px solid var(--border-subtle);
   padding-bottom: 0.6rem;
   flex-wrap: wrap;
 }
@@ -646,33 +647,33 @@ function splitEquallyOverride() {
 }
 .tab {
   padding: 0.42rem 0.85rem;
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   border: 1px solid transparent;
-  background: #f5f7fa;
+  background: var(--bg-subtle);
   cursor: pointer;
   font-weight: 600;
 }
 .tab.active {
-  background: #e8efff;
-  color: #1f5eff;
-  border-color: #b2c8ff;
+  background: var(--accent-soft);
+  color: var(--accent);
+  border-color: var(--accent-border);
 }
 .unit-switch {
   display: inline-flex;
-  border: 1px solid #cbd2d9;
-  border-radius: 6px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
   overflow: hidden;
 }
 .unit-btn {
   padding: 0.35rem 0.7rem;
-  background: #fff;
+  background: var(--bg-surface);
   border: none;
   font-size: 0.82rem;
   font-weight: 600;
   cursor: pointer;
 }
 .unit-btn.active {
-  background: #1f2933;
+  background: var(--ink-primary);
   color: #fff;
 }
 .tab-body {
@@ -796,19 +797,20 @@ function splitEquallyOverride() {
   font-weight: 600;
   font-size: 0.9rem;
   margin: 0;
-  color: #157347;
+  color: var(--pos);
+  font-variant-numeric: tabular-nums;
 }
 .total-line.invalid,
 .warn-text {
-  color: #b42318;
+  color: var(--neg);
 }
 .alert-error {
   margin: 0;
   font-size: 0.88rem;
-  color: #b42318;
-  background: #fef3f2;
-  border: 1px solid #fecdca;
-  border-radius: 6px;
+  color: var(--neg);
+  background: var(--neg-bg);
+  border: 1px solid var(--neg-border);
+  border-radius: var(--radius-sm);
   padding: 0.5rem 0.75rem;
 }
 .modal-actions {
@@ -819,34 +821,37 @@ function splitEquallyOverride() {
 }
 .btn-primary {
   padding: 0.55rem 1rem;
-  background: #1f5eff;
+  background: var(--accent);
   color: #fff;
   border: none;
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   font-weight: 600;
   cursor: pointer;
 }
+.btn-primary:hover:not(:disabled) {
+  background: var(--accent-hover);
+}
 .btn-secondary {
   padding: 0.55rem 1rem;
-  background: #fff;
-  color: #1f5eff;
-  border: 1px solid #1f5eff;
-  border-radius: 6px;
+  background: var(--bg-surface);
+  color: var(--accent);
+  border: 1px solid var(--accent);
+  border-radius: var(--radius-sm);
   font-weight: 600;
   cursor: pointer;
 }
 .btn-chip {
   padding: 0.3rem 0.6rem;
-  border: 1px solid #cbd2d9;
-  background: #fff;
-  border-radius: 6px;
+  border: 1px solid var(--border-strong);
+  background: var(--bg-surface);
+  border-radius: var(--radius-sm);
   font-size: 0.82rem;
   cursor: pointer;
 }
 .btn-ghost {
   background: transparent;
-  border: 1px solid #cbd2d9;
-  border-radius: 6px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
   padding: 0.3rem 0.65rem;
   cursor: pointer;
 }

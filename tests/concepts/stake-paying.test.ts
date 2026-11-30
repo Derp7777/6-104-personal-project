@@ -357,3 +357,45 @@ test("StakePaying cent-exact split actions and member active status", async () =
   expect(await stakes._getSplit({ item: "soap" })).toEqual([{ costCents: 0, fronter: null }]);
   await assertZeroSum();
 });
+
+test("StakePaying remaining variants: omitted duplicateSplit cost, non-refund removeSplit, member introduction, and numeric refusals", async () => {
+  await stakes.addMember({ member: "alice" });
+  await stakes.addMember({ member: "bob" });
+
+  await stakes.registerSplit({ item: "detergent", costCents: 1200, fronter: "alice" });
+  // duplicateSplit omitting costCents and fronter inherits source values
+  await stakes.duplicateSplit({ sourceItem: "detergent", newItem: "detergent-refill" });
+  expect(await stakes._getSplit({ item: "detergent-refill" })).toEqual([
+    { costCents: 1200, fronter: "alice" },
+  ]);
+
+  // removeSplit with refund: false preserves balances while removing split
+  const balancesBeforeNoRefund = await stakes._listBalances();
+  await stakes.removeSplit({ item: "detergent-refill", refund: false });
+  expect(await stakes._getSplit({ item: "detergent-refill" })).toEqual([]);
+  expect(await stakes._listBalances()).toEqual(balancesBeforeNoRefund);
+
+  // New member added later can be introduced onto an existing item via setStakeIndividual
+  await stakes.addMember({ member: "dave" });
+  await stakes.setStakeIndividual({ item: "detergent", member: "dave", percentage: 20, manual: true });
+  const updatedShares = await stakes._sharesFor({ item: "detergent" });
+  expect(updatedShares.find((s) => s.member === "dave")?.shareCents).toBe(240);
+  await assertZeroSum();
+
+  // Non-integer and boundary refusals
+  await expect(
+    stakes.registerSplit({ item: "bad-float", costCents: 12.5, fronter: "alice" }),
+  ).rejects.toBeInstanceOf(InvalidCost);
+  await expect(
+    stakes.recordPayment({ payer: "alice", payee: "bob", amountCents: 10.5 }),
+  ).rejects.toBeInstanceOf(InvalidAmount);
+  await expect(
+    stakes.setStakeIndividual({ item: "detergent", member: "missing", percentage: 10, manual: true }),
+  ).rejects.toBeInstanceOf(MemberNotFound);
+  await expect(
+    stakes.setStakeIndividual({ item: "detergent", member: "alice", percentage: 101, manual: true }),
+  ).rejects.toBeInstanceOf(InvalidShares);
+  await expect(
+    stakes.updateCost({ item: "detergent", costCents: 500, fronter: "unknown-member" }),
+  ).rejects.toBeInstanceOf(InvalidFronter);
+});

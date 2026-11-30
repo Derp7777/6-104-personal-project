@@ -203,17 +203,19 @@ export type CommunalItemTrackerWire = {
   };
   "/logs/list": {
     input: {
+      "endTime"?: Jsonify<AtPath<Parameters<(typeof ApplicationConceptSet.computations)["parseLogTimeRange"]["fn"]>[0], ["endTime"]>>;
       "session": Jsonify<AtPath<Parameters<(typeof ApplicationConceptSet.concepts)["Sessioning"]["current"]>[0], ["session"]>>;
+      "startTime"?: Jsonify<AtPath<Parameters<(typeof ApplicationConceptSet.computations)["parseLogTimeRange"]["fn"]>[0], ["startTime"]>>;
     };
     output: {
       "activity": {
         "entries": {
-          "action": Jsonify<AtPath<QueryRow<Awaited<ReturnType<(typeof ApplicationConceptSet.concepts)["Logging"]["_listRecent"]>>>, ["action"]>>;
-          "actor": Jsonify<AtPath<QueryRow<Awaited<ReturnType<(typeof ApplicationConceptSet.concepts)["Logging"]["_listRecent"]>>>, ["actor"]>>;
-          "detail": Jsonify<AtPath<QueryRow<Awaited<ReturnType<(typeof ApplicationConceptSet.concepts)["Logging"]["_listRecent"]>>>, ["detail"]>>;
-          "entry": Jsonify<AtPath<QueryRow<Awaited<ReturnType<(typeof ApplicationConceptSet.concepts)["Logging"]["_listRecent"]>>>, ["entry"]>>;
-          "occurredAt": Jsonify<AtPath<QueryRow<Awaited<ReturnType<(typeof ApplicationConceptSet.concepts)["Logging"]["_listRecent"]>>>, ["occurredAt"]>>;
-          "target": Jsonify<AtPath<QueryRow<Awaited<ReturnType<(typeof ApplicationConceptSet.concepts)["Logging"]["_listRecent"]>>>, ["target"]>>;
+          "action": Jsonify<AtPath<QueryRow<Awaited<ReturnType<(typeof ApplicationConceptSet.concepts)["Logging"]["_listInRange"]>>>, ["action"]>>;
+          "actor": Jsonify<AtPath<QueryRow<Awaited<ReturnType<(typeof ApplicationConceptSet.concepts)["Logging"]["_listInRange"]>>>, ["actor"]>>;
+          "detail": Jsonify<AtPath<QueryRow<Awaited<ReturnType<(typeof ApplicationConceptSet.concepts)["Logging"]["_listInRange"]>>>, ["detail"]>>;
+          "entry": Jsonify<AtPath<QueryRow<Awaited<ReturnType<(typeof ApplicationConceptSet.concepts)["Logging"]["_listInRange"]>>>, ["entry"]>>;
+          "occurredAt": Jsonify<AtPath<QueryRow<Awaited<ReturnType<(typeof ApplicationConceptSet.concepts)["Logging"]["_listInRange"]>>>, ["occurredAt"]>>;
+          "target": Jsonify<AtPath<QueryRow<Awaited<ReturnType<(typeof ApplicationConceptSet.concepts)["Logging"]["_listInRange"]>>>, ["target"]>>;
         }[];
         "notifications": {
           "action": Jsonify<AtPath<QueryRow<Awaited<ReturnType<(typeof ApplicationConceptSet.concepts)["Logging"]["_forTarget"]>>>, ["action"]>>;
@@ -482,16 +484,19 @@ export type CommunalItemTrackerWireHttp = {
     error: { error: HttpAppWideError | "INVALID_REQUEST" | "NOT_FOUND" | "UNAUTHORIZED" };
   };
   "/logs/list": {
-    input: Record<string, never>;
+    input: {
+      "endTime"?: Jsonify<AtPath<Parameters<(typeof ApplicationConceptSet.computations)["parseLogTimeRange"]["fn"]>[0], ["endTime"]>>;
+      "startTime"?: Jsonify<AtPath<Parameters<(typeof ApplicationConceptSet.computations)["parseLogTimeRange"]["fn"]>[0], ["startTime"]>>;
+    };
     output: {
       "activity": {
         "entries": {
-          "action": Jsonify<AtPath<QueryRow<Awaited<ReturnType<(typeof ApplicationConceptSet.concepts)["Logging"]["_listRecent"]>>>, ["action"]>>;
-          "actor": Jsonify<AtPath<QueryRow<Awaited<ReturnType<(typeof ApplicationConceptSet.concepts)["Logging"]["_listRecent"]>>>, ["actor"]>>;
-          "detail": Jsonify<AtPath<QueryRow<Awaited<ReturnType<(typeof ApplicationConceptSet.concepts)["Logging"]["_listRecent"]>>>, ["detail"]>>;
-          "entry": Jsonify<AtPath<QueryRow<Awaited<ReturnType<(typeof ApplicationConceptSet.concepts)["Logging"]["_listRecent"]>>>, ["entry"]>>;
-          "occurredAt": Jsonify<AtPath<QueryRow<Awaited<ReturnType<(typeof ApplicationConceptSet.concepts)["Logging"]["_listRecent"]>>>, ["occurredAt"]>>;
-          "target": Jsonify<AtPath<QueryRow<Awaited<ReturnType<(typeof ApplicationConceptSet.concepts)["Logging"]["_listRecent"]>>>, ["target"]>>;
+          "action": Jsonify<AtPath<QueryRow<Awaited<ReturnType<(typeof ApplicationConceptSet.concepts)["Logging"]["_listInRange"]>>>, ["action"]>>;
+          "actor": Jsonify<AtPath<QueryRow<Awaited<ReturnType<(typeof ApplicationConceptSet.concepts)["Logging"]["_listInRange"]>>>, ["actor"]>>;
+          "detail": Jsonify<AtPath<QueryRow<Awaited<ReturnType<(typeof ApplicationConceptSet.concepts)["Logging"]["_listInRange"]>>>, ["detail"]>>;
+          "entry": Jsonify<AtPath<QueryRow<Awaited<ReturnType<(typeof ApplicationConceptSet.concepts)["Logging"]["_listInRange"]>>>, ["entry"]>>;
+          "occurredAt": Jsonify<AtPath<QueryRow<Awaited<ReturnType<(typeof ApplicationConceptSet.concepts)["Logging"]["_listInRange"]>>>, ["occurredAt"]>>;
+          "target": Jsonify<AtPath<QueryRow<Awaited<ReturnType<(typeof ApplicationConceptSet.concepts)["Logging"]["_listInRange"]>>>, ["target"]>>;
         }[];
         "notifications": {
           "action": Jsonify<AtPath<QueryRow<Awaited<ReturnType<(typeof ApplicationConceptSet.concepts)["Logging"]["_forTarget"]>>>, ["action"]>>;

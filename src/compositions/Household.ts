@@ -20,6 +20,7 @@ import {
   adjustStakeInput,
   deleteItemInput,
   itemOutput,
+  listActivityInput,
   okOutput,
   overviewOutput,
   overrideStakeCentsInput,
@@ -112,7 +113,9 @@ const ResetRefillStatusOnDuplicate = reaction(({ sourceItem, newItem }) =>
 );
 
 const CleanupOrphanItemOnSplitRefusal = reaction(({ item }) =>
-  when(StakePaying.registerSplit({ item }).refuses({})).then(ItemTracking.remove({ item })),
+  when(StakePaying.registerSplit({ item }).refuses({ error: "INVALID_FRONTER" })).then(
+    ItemTracking.remove({ item }),
+  ),
 );
 
 const LogRemoveAttribute = reaction(({ item, key, actor, itemName, detail, occurredAt }) =>
@@ -389,6 +392,60 @@ const ActivityFeed = former(
     }),
 );
 
+const FilteredActivityFeed = former(
+  "filtered activity feed for (member)",
+  (
+    { member, startTime, endTime },
+    {
+      entry,
+      actor,
+      action,
+      detail,
+      target,
+      occurredAt,
+      notifEntry,
+      notifActor,
+      notifAction,
+      notifDetail,
+      notifOccurredAt,
+    },
+  ) =>
+    form({
+      entries: each(
+        Logging._listInRange({ startTime, endTime, limit: 200 }).is({
+          entry,
+          actor,
+          action,
+          detail,
+          target,
+          occurredAt,
+        }),
+      ).form({
+        entry,
+        actor,
+        action,
+        detail,
+        target,
+        occurredAt,
+      }),
+      notifications: each(
+        Logging._forTarget({ target: member }).is({
+          entry: notifEntry,
+          actor: notifActor,
+          action: notifAction,
+          detail: notifDetail,
+          occurredAt: notifOccurredAt,
+        }),
+      ).form({
+        entry: notifEntry,
+        actor: notifActor,
+        action: notifAction,
+        detail: notifDetail,
+        occurredAt: notifOccurredAt,
+      }),
+    }),
+);
+
 const GetOverview = endpoint(
   "/household/overview",
   ({ session, username, occurredAt }) =>
@@ -409,14 +466,29 @@ const GetOverview = endpoint(
 
 const ListActivity = endpoint(
   "/logs/list",
-  ({ session, username, occurredAt }) =>
-    receive({ session })
-      .where(now(occurredAt))
+  ({ session, startTime, endTime, rangeStart, rangeEnd, username, occurredAt }) =>
+    receive({ session, startTime, endTime })
+      .where(
+        now(occurredAt),
+        compute(
+          computations.parseLogTimeRange,
+          { startTime, endTime },
+          { start: rangeStart, end: rangeEnd },
+        ),
+      )
       .then(Sessioning.current({ session, now: occurredAt }).responds({ subject: username }))
-      .then(respond({ activity: ActivityFeed({ member: username }) })),
+      .then(
+        respond({
+          activity: FilteredActivityFeed({
+            member: username,
+            startTime: rangeStart,
+            endTime: rangeEnd,
+          }),
+        }),
+      ),
   {
-    input: { required: ["session"] },
-    validators: { input: sessionOnlyInput, output: activityOutput },
+    input: { required: ["session"], defaults: { startTime: "", endTime: "" } },
+    validators: { input: listActivityInput, output: activityOutput },
   },
 );
 
@@ -720,7 +792,7 @@ export const composition = {
   },
   Membership: { DeactivateMember, ReactivateMember, LogMemberDeactivated, LogMemberReactivated },
   Overview: { HouseholdOverview, GetOverview },
-  Activity: { ActivityFeed, ListActivity },
+  Activity: { ActivityFeed, FilteredActivityFeed, ListActivity },
   Items: {
     CopyAttributesOnRefill,
     ResetRefillStatusOnDuplicate,

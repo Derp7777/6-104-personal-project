@@ -35,6 +35,12 @@ const showPaymentForm = ref(false);
 const showStakeModal = ref(false);
 const activityTab = ref<"notifications" | "all">("notifications");
 
+const logFilterMode = ref<"recent" | "24h" | "7d" | "custom">("recent");
+const logStartLocal = ref("");
+const logEndLocal = ref("");
+const logFilterError = ref("");
+const filteringLogs = ref(false);
+
 const globalError = ref("");
 
 // Add Item form state
@@ -81,6 +87,100 @@ const equalSplitPreviewPct = computed(() => {
   return activeCount > 0 ? (100 / activeCount).toFixed(1) : "0.0";
 });
 
+const suggestedSettlements = computed(() => {
+  const debtors = balances.value
+    .filter((b) => b.netBalanceCents < 0)
+    .map((b) => ({ member: b.member, remaining: -b.netBalanceCents }))
+    .sort((a, b) => b.remaining - a.remaining || a.member.localeCompare(b.member));
+  const creditors = balances.value
+    .filter((b) => b.netBalanceCents > 0)
+    .map((b) => ({ member: b.member, remaining: b.netBalanceCents }))
+    .sort((a, b) => b.remaining - a.remaining || a.member.localeCompare(b.member));
+
+  const transfers: Array<{ payer: string; payee: string; amountCents: number }> = [];
+  let di = 0;
+  let ci = 0;
+  while (di < debtors.length && ci < creditors.length) {
+    const debtor = debtors[di];
+    const creditor = creditors[ci];
+    if (!debtor || !creditor) break;
+    const amountCents = Math.min(debtor.remaining, creditor.remaining);
+    if (amountCents > 0) {
+      transfers.push({ payer: debtor.member, payee: creditor.member, amountCents });
+    }
+    debtor.remaining -= amountCents;
+    creditor.remaining -= amountCents;
+    if (debtor.remaining === 0) di += 1;
+    if (creditor.remaining === 0) ci += 1;
+  }
+  return transfers;
+});
+
+function prefillPayment(payer: string, payee: string, amountCents: number) {
+  payPayer.value = payer;
+  payPayee.value = payee;
+  payDollars.value = (amountCents / 100).toFixed(2);
+  paymentError.value = "";
+  showPaymentForm.value = true;
+}
+
+async function applyLogFilter(mode?: "recent" | "24h" | "7d" | "custom") {
+  if (mode) {
+    logFilterMode.value = mode;
+  }
+  logFilterError.value = "";
+  let startTime = "";
+  let endTime = "";
+  const now = Date.now();
+  if (logFilterMode.value === "24h") {
+    startTime = new Date(now - 24 * 60 * 60 * 1000).toISOString();
+  } else if (logFilterMode.value === "7d") {
+    startTime = new Date(now - 7 * 24 * 60 * 60 * 1000).toISOString();
+  } else if (logFilterMode.value === "custom") {
+    if (logStartLocal.value) {
+      const d = new Date(logStartLocal.value);
+      if (Number.isNaN(d.getTime())) {
+        logFilterError.value = "Invalid start date/time.";
+        return;
+      }
+      startTime = d.toISOString();
+    }
+    if (logEndLocal.value) {
+      const d = new Date(logEndLocal.value);
+      if (Number.isNaN(d.getTime())) {
+        logFilterError.value = "Invalid end date/time.";
+        return;
+      }
+      endTime = d.toISOString();
+    }
+    if (startTime && endTime && Date.parse(startTime) > Date.parse(endTime)) {
+      logFilterError.value = "Start time must be before or equal to end time.";
+      return;
+    }
+  }
+
+  filteringLogs.value = true;
+  try {
+    const res = await api.logs.list({ startTime, endTime });
+    if ("error" in res) {
+      logFilterError.value = formatClientError(res);
+      return;
+    }
+    entries.value = res.activity.entries;
+    notifications.value = res.activity.notifications;
+  } catch (err) {
+    logFilterError.value = formatClientError(err);
+  } finally {
+    filteringLogs.value = false;
+  }
+}
+
+function resetLogFilter() {
+  logStartLocal.value = "";
+  logEndLocal.value = "";
+  void applyLogFilter("recent");
+}
+
 async function refreshAuthStatus() {
   loadingAuth.value = true;
   try {
@@ -123,6 +223,10 @@ async function loadOverview() {
     balances.value = res.overview.balances;
     entries.value = res.activity.entries;
     notifications.value = res.activity.notifications;
+
+    if (logFilterMode.value !== "recent") {
+      await applyLogFilter();
+    }
 
     if (selectedItemId.value && !items.value.some((i) => i.item === selectedItemId.value)) {
       selectedItemId.value = null;
@@ -389,6 +493,21 @@ onMounted(() => {
             </div>
           </div>
 
+          <div v-if="suggestedSettlements.length > 0" class="settlements-bar">
+            <span class="settlements-label">Suggested settle-up:</span>
+            <button
+              v-for="s in suggestedSettlements"
+              :key="`${s.payer}-${s.payee}`"
+              type="button"
+              class="settle-chip"
+              @click="prefillPayment(s.payer, s.payee, s.amountCents)"
+            >
+              <span>{{ s.payer }} → {{ s.payee }}</span>
+              <strong class="num">{{ formatCents(s.amountCents) }}</strong>
+              <span class="settle-cta">Settle</span>
+            </button>
+          </div>
+
           <form v-if="showPaymentForm" class="payment-form" @submit.prevent="handleRecordPayment">
             <label class="inline-field">
               <span>Payer</span>
@@ -530,7 +649,68 @@ onMounted(() => {
           </div>
 
           <div v-else>
-            <p v-if="entries.length === 0" class="muted">No activity recorded yet.</p>
+            <div class="log-filter-bar">
+              <div class="filter-presets" role="group" aria-label="Activity time range">
+                <button
+                  type="button"
+                  :class="['preset-btn', { active: logFilterMode === 'recent' }]"
+                  :disabled="filteringLogs"
+                  @click="resetLogFilter"
+                >
+                  All Recent
+                </button>
+                <button
+                  type="button"
+                  :class="['preset-btn', { active: logFilterMode === '24h' }]"
+                  :disabled="filteringLogs"
+                  @click="applyLogFilter('24h')"
+                >
+                  Last 24h
+                </button>
+                <button
+                  type="button"
+                  :class="['preset-btn', { active: logFilterMode === '7d' }]"
+                  :disabled="filteringLogs"
+                  @click="applyLogFilter('7d')"
+                >
+                  Last 7 Days
+                </button>
+                <button
+                  type="button"
+                  :class="['preset-btn', { active: logFilterMode === 'custom' }]"
+                  :disabled="filteringLogs"
+                  @click="logFilterMode = 'custom'"
+                >
+                  Custom Range
+                </button>
+              </div>
+
+              <form
+                v-if="logFilterMode === 'custom'"
+                class="custom-range-form"
+                @submit.prevent="applyLogFilter('custom')"
+              >
+                <label class="range-field">
+                  <span>From</span>
+                  <input v-model="logStartLocal" type="datetime-local" />
+                </label>
+                <label class="range-field">
+                  <span>To</span>
+                  <input v-model="logEndLocal" type="datetime-local" />
+                </label>
+                <button type="submit" class="btn-secondary" :disabled="filteringLogs">
+                  {{ filteringLogs ? "Filtering..." : "Apply" }}
+                </button>
+                <button type="button" class="btn-ghost" :disabled="filteringLogs" @click="resetLogFilter">
+                  Clear
+                </button>
+              </form>
+              <p v-if="logFilterError" class="alert-error" role="alert">{{ logFilterError }}</p>
+            </div>
+
+            <p v-if="entries.length === 0" class="muted">
+              {{ logFilterMode === "recent" ? "No activity recorded yet." : "No activity found in that time range." }}
+            </p>
             <ul v-else class="log-list">
               <li v-for="e in entries" :key="e.entry">
                 <div>
@@ -633,19 +813,13 @@ onMounted(() => {
 </template>
 
 <style scoped>
-:global(body) {
-  margin: 0;
-  background: #f3f6fa;
-  color: #1f2933;
-  font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-}
 .app-shell {
   min-height: 100vh;
 }
 .topbar {
-  background: #fff;
-  border-bottom: 1px solid #d9e0e6;
-  padding: 0.9rem 1.5rem;
+  background: var(--bg-surface);
+  border-bottom: 1px solid var(--border-subtle);
+  padding: 0.95rem 1.5rem;
   display: flex;
   justify-content: space-between;
   align-items: center;
@@ -655,9 +829,10 @@ onMounted(() => {
 .brand h1 {
   margin: 0;
   font-size: 1.35rem;
+  letter-spacing: -0.02em;
 }
 .tagline {
-  color: #52606d;
+  color: var(--ink-secondary);
   font-size: 0.85rem;
 }
 .topbar-actions {
@@ -667,9 +842,10 @@ onMounted(() => {
   flex-wrap: wrap;
 }
 .user-pill {
-  background: #eff4ff;
-  color: #1e40af;
-  padding: 0.35rem 0.7rem;
+  background: var(--accent-soft);
+  color: var(--accent-hover);
+  border: 1px solid var(--accent-border);
+  padding: 0.35rem 0.75rem;
   border-radius: 999px;
   font-size: 0.88rem;
 }
@@ -684,10 +860,11 @@ onMounted(() => {
 .balances-card,
 .activity-card,
 .empty-card {
-  background: #fff;
-  border: 1px solid #d9e0e6;
-  border-radius: 12px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
   padding: 1.15rem 1.25rem;
+  box-shadow: var(--shadow-sm);
 }
 .section-top {
   display: flex;
@@ -700,9 +877,10 @@ onMounted(() => {
 .section-top h3 {
   margin: 0;
   font-size: 1.1rem;
+  letter-spacing: -0.01em;
 }
 .muted {
-  color: #52606d;
+  color: var(--ink-secondary);
   font-size: 0.86rem;
   margin: 0.2rem 0 0;
 }
@@ -713,53 +891,87 @@ onMounted(() => {
   margin-top: 0.9rem;
 }
 .balance-chip {
-  border: 1px solid #e4e7eb;
-  background: #f8fafc;
-  border-radius: 8px;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-subtle);
+  border-radius: var(--radius-md);
   padding: 0.55rem 0.9rem;
   display: flex;
   align-items: center;
   gap: 0.65rem;
 }
 .balance-chip.inactive {
-  opacity: 0.72;
+  opacity: 0.7;
 }
 .inactive-pill {
-  background: #e4e7eb;
-  color: #52606d;
+  background: var(--bg-muted);
+  color: var(--ink-secondary);
   font-size: 0.72rem;
   font-weight: 600;
-  padding: 0.1rem 0.4rem;
+  padding: 0.1rem 0.45rem;
   border-radius: 999px;
 }
 .btn-mini {
-  border: 1px solid #cbd2d9;
-  background: #fff;
-  border-radius: 5px;
+  border: 1px solid var(--border-strong);
+  background: var(--bg-surface);
+  border-radius: var(--radius-sm);
   font-size: 0.75rem;
-  padding: 0.15rem 0.45rem;
+  padding: 0.15rem 0.48rem;
   cursor: pointer;
 }
 .balance-name {
   font-weight: 600;
 }
-.balance-amount {
+.balance-amount,
+.num {
   font-weight: 700;
   font-variant-numeric: tabular-nums;
 }
 .balance-amount.pos {
-  color: #157347;
+  color: var(--pos);
 }
 .balance-amount.neg {
-  color: #b42318;
+  color: var(--neg);
 }
 .balance-amount.zero {
-  color: #52606d;
+  color: var(--ink-secondary);
+}
+.settlements-bar {
+  margin-top: 0.85rem;
+  padding-top: 0.75rem;
+  border-top: 1px dashed var(--border-subtle);
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+.settlements-label {
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--ink-secondary);
+}
+.settle-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.3rem 0.65rem;
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-strong);
+  border-radius: 999px;
+  font-size: 0.82rem;
+  cursor: pointer;
+}
+.settle-chip:hover {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+.settle-cta {
+  color: var(--accent);
+  font-weight: 700;
 }
 .payment-form {
   margin-top: 1rem;
   padding-top: 0.9rem;
-  border-top: 1px solid #edf0f2;
+  border-top: 1px solid var(--border-subtle);
   display: flex;
   align-items: flex-end;
   gap: 0.65rem;
@@ -775,12 +987,13 @@ onMounted(() => {
 .inline-field select,
 .inline-field input {
   padding: 0.42rem 0.6rem;
-  border: 1px solid #cbd2d9;
-  border-radius: 6px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--bg-surface);
 }
 .arrow {
   padding-bottom: 0.5rem;
-  color: #52606d;
+  color: var(--ink-secondary);
   font-size: 0.9rem;
 }
 .workspace-grid {
@@ -809,9 +1022,9 @@ onMounted(() => {
   flex: 1;
   min-width: 11rem;
   padding: 0.48rem 0.75rem;
-  border: 1px solid #cbd2d9;
-  border-radius: 6px;
-  background: #fff;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--bg-surface);
 }
 .items-list {
   display: flex;
@@ -820,18 +1033,23 @@ onMounted(() => {
 }
 .item-card {
   text-align: left;
-  background: #fff;
-  border: 1px solid #d9e0e6;
-  border-radius: 10px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
   padding: 0.85rem 1rem;
+  box-shadow: var(--shadow-sm);
   cursor: pointer;
   display: flex;
   flex-direction: column;
   gap: 0.45rem;
+  transition: border-color 120ms ease, box-shadow 120ms ease;
+}
+.item-card:hover {
+  border-color: var(--border-strong);
 }
 .item-card.selected {
-  border-color: #1f5eff;
-  box-shadow: 0 0 0 2px rgba(31, 94, 255, 0.16);
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px rgba(29, 78, 216, 0.16);
 }
 .item-card-head {
   display: flex;
@@ -841,6 +1059,7 @@ onMounted(() => {
 }
 .item-cost {
   font-weight: 700;
+  font-variant-numeric: tabular-nums;
 }
 .item-card-meta,
 .share-pills {
@@ -850,48 +1069,98 @@ onMounted(() => {
   align-items: center;
 }
 .meta-pill {
-  background: #eef2f6;
-  color: #334e68;
+  background: var(--bg-muted);
+  color: var(--ink-primary);
   font-size: 0.78rem;
   padding: 0.15rem 0.5rem;
   border-radius: 999px;
 }
 .refill-pill {
-  background: #fef3c7;
-  color: #92400e;
+  background: var(--warn-bg);
+  color: var(--warn);
+  border: 1px solid var(--warn-border);
   font-size: 0.78rem;
   font-weight: 600;
   padding: 0.15rem 0.5rem;
   border-radius: 999px;
 }
 .meta-muted {
-  color: #616e7c;
+  color: var(--ink-muted);
   font-size: 0.8rem;
 }
 .share-pill {
-  background: #f8fafc;
-  border: 1px solid #e4e7eb;
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-subtle);
   font-size: 0.76rem;
   padding: 0.12rem 0.45rem;
   border-radius: 4px;
+  font-variant-numeric: tabular-nums;
 }
 .tabs {
   display: flex;
   gap: 0.4rem;
+  flex-wrap: wrap;
 }
 .tab {
   padding: 0.35rem 0.75rem;
-  border-radius: 6px;
-  border: 1px solid #e4e7eb;
-  background: #f8fafc;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-subtle);
   cursor: pointer;
   font-size: 0.86rem;
   font-weight: 600;
 }
 .tab.active {
-  background: #e8efff;
-  color: #1f5eff;
-  border-color: #b2c8ff;
+  background: var(--accent-soft);
+  color: var(--accent);
+  border-color: var(--accent-border);
+}
+.log-filter-bar {
+  margin-top: 0.85rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--border-subtle);
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+}
+.filter-presets {
+  display: flex;
+  gap: 0.4rem;
+  flex-wrap: wrap;
+}
+.preset-btn {
+  padding: 0.28rem 0.65rem;
+  border-radius: 999px;
+  border: 1px solid var(--border-strong);
+  background: var(--bg-surface);
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.preset-btn.active {
+  background: var(--ink-primary);
+  color: #fff;
+  border-color: var(--ink-primary);
+}
+.custom-range-form {
+  display: flex;
+  align-items: flex-end;
+  gap: 0.6rem;
+  flex-wrap: wrap;
+}
+.range-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+.range-field input {
+  padding: 0.38rem 0.55rem;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--bg-surface);
+  font-size: 0.85rem;
 }
 .log-list {
   list-style: none;
@@ -907,21 +1176,23 @@ onMounted(() => {
   align-items: center;
   gap: 0.75rem;
   padding: 0.55rem 0.75rem;
-  background: #f8fafc;
-  border-radius: 6px;
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
   font-size: 0.88rem;
   flex-wrap: wrap;
 }
 .action-tag {
   margin-left: 0.4rem;
-  background: #e4e7eb;
+  background: var(--bg-muted);
+  font-family: var(--font-mono);
   padding: 0.1rem 0.4rem;
   border-radius: 4px;
-  font-size: 0.75rem;
+  font-size: 0.74rem;
 }
 .target-tag {
   margin-left: 0.35rem;
-  color: #1e40af;
+  color: var(--accent-hover);
   font-weight: 600;
 }
 .modal-backdrop {
@@ -937,9 +1208,11 @@ onMounted(() => {
 .modal-card {
   width: 100%;
   max-width: 28rem;
-  background: #fff;
-  border-radius: 12px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
   padding: 1.4rem;
+  box-shadow: var(--shadow-lg);
 }
 .modal-form {
   display: flex;
@@ -962,8 +1235,9 @@ onMounted(() => {
 .field input,
 .field select {
   padding: 0.45rem 0.65rem;
-  border: 1px solid #cbd2d9;
-  border-radius: 6px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--bg-surface);
 }
 .checkbox-inline {
   display: flex;
@@ -973,41 +1247,44 @@ onMounted(() => {
 }
 .btn-primary {
   padding: 0.48rem 0.9rem;
-  background: #1f5eff;
+  background: var(--accent);
   color: #fff;
   border: none;
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   font-weight: 600;
   cursor: pointer;
 }
+.btn-primary:hover:not(:disabled) {
+  background: var(--accent-hover);
+}
 .btn-secondary {
   padding: 0.45rem 0.85rem;
-  background: #fff;
-  color: #1f5eff;
-  border: 1px solid #1f5eff;
-  border-radius: 6px;
+  background: var(--bg-surface);
+  color: var(--accent);
+  border: 1px solid var(--accent);
+  border-radius: var(--radius-sm);
   font-weight: 600;
   cursor: pointer;
 }
 .btn-ghost {
   background: transparent;
-  border: 1px solid #cbd2d9;
-  border-radius: 6px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
   padding: 0.35rem 0.7rem;
   cursor: pointer;
 }
 .alert-error {
   margin: 0.5rem 0 0;
   font-size: 0.88rem;
-  color: #b42318;
-  background: #fef3f2;
-  border: 1px solid #fecdca;
-  border-radius: 6px;
+  color: var(--neg);
+  background: var(--neg-bg);
+  border: 1px solid var(--neg-border);
+  border-radius: var(--radius-sm);
   padding: 0.5rem 0.75rem;
 }
 .loading-state {
   text-align: center;
-  color: #52606d;
+  color: var(--ink-secondary);
   padding: 3rem 1rem;
 }
 </style>

@@ -99,7 +99,42 @@ export class LoggingConcept {
       occurredAt: Date;
     }>
   > {
-    const cursor = this.entries.find({}).sort({ occurredAt: -1, seq: -1 });
+    return this._listInRange({ limit });
+  }
+
+  async _listInRange({
+    startTime,
+    endTime,
+    limit,
+  }: {
+    startTime?: Date;
+    endTime?: Date;
+    limit?: number;
+  }): Promise<
+    Array<{
+      entry: string;
+      actor: string;
+      action: string;
+      detail: string;
+      target: string | null;
+      occurredAt: Date;
+    }>
+  > {
+    if (
+      startTime !== undefined &&
+      endTime !== undefined &&
+      startTime.getTime() > endTime.getTime()
+    ) {
+      return [];
+    }
+    const filter: { occurredAt?: { $gte?: Date; $lte?: Date } } = {};
+    if (startTime !== undefined || endTime !== undefined) {
+      const range: { $gte?: Date; $lte?: Date } = {};
+      if (startTime !== undefined) range.$gte = startTime;
+      if (endTime !== undefined) range.$lte = endTime;
+      filter.occurredAt = range;
+    }
+    const cursor = this.entries.find(filter).sort({ occurredAt: -1, seq: -1 });
     if (limit !== undefined && Number.isInteger(limit) && limit > 0) {
       cursor.limit(limit);
     }

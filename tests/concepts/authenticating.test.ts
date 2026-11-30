@@ -91,3 +91,27 @@ test("Authenticating refusal cases", async () => {
   await auth.deactivate({ account: "alice" });
   await expect(auth.deactivate({ account: "alice" })).rejects.toBeInstanceOf(AlreadyInactive);
 });
+
+test("Authenticating length boundaries and query projections", async () => {
+  const maxUser = "a".repeat(32);
+  const minUser = "b_1";
+  const maxPass = "p".repeat(128);
+  const minPass = "12345678";
+
+  await expect(auth.register({ username: "a".repeat(33), password: minPass })).rejects.toBeInstanceOf(
+    InvalidUsername,
+  );
+  await expect(auth.register({ username: minUser, password: "p".repeat(129) })).rejects.toBeInstanceOf(
+    WeakPassword,
+  );
+
+  await auth.register({ username: maxUser, password: maxPass });
+  await auth.register({ username: minUser, password: minPass });
+  await auth.deactivate({ account: minUser });
+
+  expect(await auth._get({ account: "missing" })).toEqual([]);
+  expect(await auth._listActive()).toEqual([{ account: maxUser, username: maxUser }]);
+  expect(await auth.authenticate({ username: maxUser, password: maxPass })).toEqual({
+    account: maxUser,
+  });
+});

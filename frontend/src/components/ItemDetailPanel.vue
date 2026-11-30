@@ -37,9 +37,17 @@ const refillDollars = ref("0.00");
 const refillFronter = ref(props.currentUser);
 
 const refundOnDelete = ref(true);
+const confirmDelete = ref(false);
 const busy = ref(false);
 const errorMessage = ref("");
 const statusMessage = ref("");
+
+const activeMembers = computed(() => props.balances.filter((m) => m.active));
+const editFronterInactive = computed(
+  () =>
+    Boolean(editFronter.value) &&
+    !activeMembers.value.some((m) => m.member === editFronter.value),
+);
 
 function syncFields() {
   editName.value = props.item.name;
@@ -49,8 +57,17 @@ function syncFields() {
   editNeedsRefill.value = getAttr(props.item, "needsRefill") === "true";
 
   refillDollars.value = ((props.item.costCents ?? 0) / 100).toFixed(2);
-  refillFronter.value = props.item.fronter ?? props.currentUser;
+  const preferredFronter = props.item.fronter;
+  const activeSet = new Set(activeMembers.value.map((m) => m.member));
+  if (preferredFronter && activeSet.has(preferredFronter)) {
+    refillFronter.value = preferredFronter;
+  } else if (activeSet.has(props.currentUser)) {
+    refillFronter.value = props.currentUser;
+  } else {
+    refillFronter.value = activeMembers.value[0]?.member ?? "";
+  }
   showRefillBox.value = false;
+  confirmDelete.value = false;
   errorMessage.value = "";
   statusMessage.value = "";
 }
@@ -182,6 +199,30 @@ async function handleRefill() {
   }
 }
 
+async function toggleNeedsRefill() {
+  errorMessage.value = "";
+  statusMessage.value = "";
+  const nextVal = getAttr(props.item, "needsRefill") === "true" ? "false" : "true";
+  busy.value = true;
+  try {
+    const res = await api.items["set-attribute"]({
+      item: props.item.item,
+      key: "needsRefill",
+      value: nextVal,
+    });
+    if ("error" in res) {
+      errorMessage.value = formatClientError(res);
+      return;
+    }
+    statusMessage.value = nextVal === "true" ? "Marked as needing a refill." : "Marked as stocked.";
+    emit("updated");
+  } catch (err) {
+    errorMessage.value = formatClientError(err);
+  } finally {
+    busy.value = false;
+  }
+}
+
 async function handleDelete() {
   errorMessage.value = "";
   busy.value = true;
@@ -209,13 +250,18 @@ async function handleDelete() {
       <div>
         <h3>{{ item.name }}</h3>
         <p class="muted">
-          Cost: <strong>{{ formatCents(item.costCents ?? 0) }}</strong> · Paid by:
+          Cost: <strong class="num">{{ formatCents(item.costCents ?? 0) }}</strong> · Paid by:
           <strong>{{ item.fronter ?? "No cost / unassigned" }}</strong>
         </p>
       </div>
-      <span v-if="getAttr(item, 'needsRefill') === 'true'" class="badge-refill">
-        Needs Refill
-      </span>
+      <div class="top-badges">
+        <span v-if="getAttr(item, 'needsRefill') === 'true'" class="badge-refill">
+          Needs Refill
+        </span>
+        <button type="button" class="btn-chip" :disabled="busy" @click="toggleNeedsRefill">
+          {{ getAttr(item, "needsRefill") === "true" ? "Mark Stocked" : "Flag Needs Refill" }}
+        </button>
+      </div>
     </div>
 
     <div class="shares-box">
@@ -259,7 +305,10 @@ async function handleDelete() {
           <span>Paid By</span>
           <select v-model="editFronter">
             <option value="">None (only for $0.00)</option>
-            <option v-for="b in balances.filter((m) => m.active)" :key="b.member" :value="b.member">
+            <option v-if="editFronterInactive" :value="editFronter" disabled>
+              {{ editFronter }} (inactive — select an active member)
+            </option>
+            <option v-for="b in activeMembers" :key="b.member" :value="b.member">
               {{ b.member }}
             </option>
           </select>
@@ -306,9 +355,24 @@ async function handleDelete() {
             <input v-model="refundOnDelete" type="checkbox" />
             <span>Refund balances</span>
           </label>
-          <button type="button" class="btn-danger" :disabled="busy" @click="handleDelete">
-            Delete Item
-          </button>
+          <template v-if="!confirmDelete">
+            <button
+              type="button"
+              class="btn-danger-outline"
+              :disabled="busy"
+              @click="confirmDelete = true"
+            >
+              Delete Item
+            </button>
+          </template>
+          <template v-else>
+            <button type="button" class="btn-danger" :disabled="busy" @click="handleDelete">
+              Confirm Delete
+            </button>
+            <button type="button" class="btn-chip" :disabled="busy" @click="confirmDelete = false">
+              Cancel
+            </button>
+          </template>
         </div>
       </div>
 
@@ -325,7 +389,7 @@ async function handleDelete() {
             <span>Bought By</span>
             <select v-model="refillFronter">
               <option value="">None (for $0.00)</option>
-              <option v-for="b in balances" :key="b.member" :value="b.member">
+              <option v-for="b in activeMembers" :key="b.member" :value="b.member">
                 {{ b.member }}
               </option>
             </select>
@@ -342,10 +406,11 @@ async function handleDelete() {
 
 <style scoped>
 .detail-panel {
-  background: #fff;
-  border: 1px solid #d9e0e6;
-  border-radius: 12px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
   padding: 1.25rem;
+  box-shadow: var(--shadow-sm);
   display: flex;
   flex-direction: column;
   gap: 1.15rem;
@@ -355,28 +420,39 @@ async function handleDelete() {
   justify-content: space-between;
   align-items: flex-start;
   gap: 0.75rem;
+  flex-wrap: wrap;
+}
+.top-badges {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+.num {
+  font-variant-numeric: tabular-nums;
 }
 .detail-top h3 {
   margin: 0;
   font-size: 1.2rem;
 }
 .muted {
-  color: #52606d;
+  color: var(--ink-secondary);
   font-size: 0.87rem;
   margin: 0.25rem 0 0;
 }
 .badge-refill {
-  background: #fef3c7;
-  color: #92400e;
+  background: var(--warn-bg);
+  color: var(--warn);
+  border: 1px solid var(--warn-border);
   font-size: 0.78rem;
   font-weight: 700;
-  padding: 0.25rem 0.55rem;
+  padding: 0.22rem 0.55rem;
   border-radius: 999px;
 }
 .shares-box,
 .attrs-box,
 .actions-box {
-  border-top: 1px solid #edf0f2;
+  border-top: 1px solid var(--border-subtle);
   padding-top: 0.9rem;
 }
 .section-header,
@@ -402,20 +478,22 @@ async function handleDelete() {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  background: #f8fafc;
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-subtle);
   padding: 0.4rem 0.65rem;
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
+  font-variant-numeric: tabular-nums;
 }
 .lock-tag {
-  background: #fef3c7;
-  color: #92400e;
+  background: var(--warn-bg);
+  color: var(--warn);
   padding: 0.1rem 0.35rem;
   border-radius: 4px;
   margin-left: 0.35rem;
   font-size: 0.75rem;
 }
 .edit-form {
-  border-top: 1px solid #edf0f2;
+  border-top: 1px solid var(--border-subtle);
   padding-top: 0.9rem;
   display: flex;
   flex-direction: column;
@@ -425,6 +503,11 @@ async function handleDelete() {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 0.65rem;
+}
+@media (max-width: 540px) {
+  .grid-2 {
+    grid-template-columns: 1fr;
+  }
 }
 .field {
   display: flex;
@@ -437,8 +520,9 @@ async function handleDelete() {
 .field select,
 .row-inline input {
   padding: 0.42rem 0.6rem;
-  border: 1px solid #cbd2d9;
-  border-radius: 6px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--bg-surface);
   font-size: 0.9rem;
 }
 .row-inline {
@@ -461,13 +545,14 @@ async function handleDelete() {
   display: flex;
   align-items: center;
   gap: 0.6rem;
+  flex-wrap: wrap;
 }
 .refill-box {
   margin-top: 0.85rem;
   padding: 0.85rem;
-  background: #f8fafc;
-  border: 1px solid #e4e7eb;
-  border-radius: 8px;
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
   display: flex;
   flex-direction: column;
   gap: 0.7rem;
@@ -475,67 +560,82 @@ async function handleDelete() {
 .btn-primary {
   align-self: flex-start;
   padding: 0.5rem 0.95rem;
-  background: #1f5eff;
+  background: var(--accent);
   color: #fff;
   border: none;
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   font-weight: 600;
   cursor: pointer;
 }
+.btn-primary:hover:not(:disabled) {
+  background: var(--accent-hover);
+}
 .btn-secondary {
   padding: 0.42rem 0.8rem;
-  background: #fff;
-  color: #1f5eff;
-  border: 1px solid #1f5eff;
-  border-radius: 6px;
+  background: var(--bg-surface);
+  color: var(--accent);
+  border: 1px solid var(--accent);
+  border-radius: var(--radius-sm);
   font-weight: 600;
   cursor: pointer;
 }
 .btn-secondary:disabled,
 .btn-primary:disabled,
-.btn-danger:disabled {
+.btn-danger:disabled,
+.btn-danger-outline:disabled {
   opacity: 0.55;
   cursor: not-allowed;
 }
 .btn-danger {
   padding: 0.42rem 0.8rem;
-  background: #b42318;
+  background: var(--neg);
   color: #fff;
   border: none;
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
+  font-weight: 600;
+  cursor: pointer;
+}
+.btn-danger-outline {
+  padding: 0.42rem 0.8rem;
+  background: var(--bg-surface);
+  color: var(--neg);
+  border: 1px solid var(--neg-border);
+  border-radius: var(--radius-sm);
   font-weight: 600;
   cursor: pointer;
 }
 .btn-chip {
   padding: 0.42rem 0.8rem;
-  border: 1px solid #cbd2d9;
-  background: #fff;
-  border-radius: 6px;
+  border: 1px solid var(--border-strong);
+  background: var(--bg-surface);
+  border-radius: var(--radius-sm);
+  font-size: 0.84rem;
+  font-weight: 500;
   cursor: pointer;
 }
 .btn-link {
   background: none;
   border: none;
-  color: #b42318;
+  color: var(--neg);
   cursor: pointer;
   font-size: 0.82rem;
 }
 .alert-ok {
   margin: 0;
   font-size: 0.88rem;
-  color: #157347;
-  background: #ecfdf3;
-  border: 1px solid #abefc6;
-  border-radius: 6px;
+  color: var(--pos);
+  background: var(--pos-bg);
+  border: 1px solid var(--pos-border);
+  border-radius: var(--radius-sm);
   padding: 0.5rem 0.75rem;
 }
 .alert-error {
   margin: 0;
   font-size: 0.88rem;
-  color: #b42318;
-  background: #fef3f2;
-  border: 1px solid #fecdca;
-  border-radius: 6px;
+  color: var(--neg);
+  background: var(--neg-bg);
+  border: 1px solid var(--neg-border);
+  border-radius: var(--radius-sm);
   padding: 0.5rem 0.75rem;
 }
 </style>

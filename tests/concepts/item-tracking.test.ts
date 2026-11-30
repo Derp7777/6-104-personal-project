@@ -79,3 +79,30 @@ test("ItemTracking refusal cases", async () => {
     AttributeNotFound,
   );
 });
+
+test("ItemTracking trimming, deterministic ordering, and post-removal refusals", async () => {
+  const { item: itemA } = await items.register({ name: "Paper Towels" });
+  const { item: itemB } = await items.register({ name: "Sponges" });
+
+  await items.rename({ item: itemA, name: "  Bounty Paper Towels  " });
+  expect(await items._get({ item: itemA })).toEqual([{ name: "Bounty Paper Towels" }]);
+
+  await items.setAttribute({ item: itemA, key: "  room ", value: "Kitchen" });
+  await items.setAttribute({ item: itemA, key: "aisle", value: "B" });
+  await items.setAttribute({ item: itemA, key: "room", value: "Pantry" });
+  expect(await items._attributesFor({ item: itemA })).toEqual([
+    { key: "aisle", value: "B" },
+    { key: "room", value: "Pantry" },
+  ]);
+
+  expect(await items._listAll()).toEqual([
+    { item: itemA, name: "Bounty Paper Towels" },
+    { item: itemB, name: "Sponges" },
+  ]);
+
+  await items.remove({ item: itemB });
+  await expect(items.removeAttribute({ item: itemB, key: "room" })).rejects.toBeInstanceOf(
+    ItemNotFound,
+  );
+  await expect(items.remove({ item: itemB })).rejects.toBeInstanceOf(ItemNotFound);
+});

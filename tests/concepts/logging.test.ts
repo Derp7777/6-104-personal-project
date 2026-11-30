@@ -70,4 +70,75 @@ test("Logging operational principle: append-only order and target filtering", as
       occurredAt: t2,
     }),
   ).rejects.toBeInstanceOf(InvalidLogEntry);
+  await expect(
+    logging.record({
+      actor: "alice",
+      action: "register_item",
+      detail: "   ",
+      occurredAt: t2,
+    }),
+  ).rejects.toBeInstanceOf(InvalidLogEntry);
+});
+
+test("Logging _listInRange filtering, tie-breaking, limit variants, and empty _forTarget", async () => {
+  const t1 = new Date("2026-11-01T10:00:00.000Z");
+  const t2 = new Date("2026-11-02T10:00:00.000Z");
+  const t3 = new Date("2026-11-03T10:00:00.000Z");
+
+  // Two entries at the exact same timestamp must break ties by insertion order descending
+  await logging.record({
+    actor: "alice",
+    action: "register_item",
+    detail: "First at t1",
+    occurredAt: t1,
+  });
+  await logging.record({
+    actor: "bob",
+    action: "register_item",
+    detail: "Second at t1",
+    occurredAt: t1,
+  });
+  await logging.record({
+    actor: "carol",
+    action: "adjust_stake",
+    detail: "Entry at t2",
+    occurredAt: t2,
+    target: "alice",
+  });
+  await logging.record({
+    actor: "alice",
+    action: "record_payment",
+    detail: "Entry at t3",
+    occurredAt: t3,
+    target: "carol",
+  });
+
+  // Unbounded _listInRange returns all 4 newest-first with deterministic tie-breaking
+  const all = await logging._listInRange({});
+  expect(all.map((e) => e.detail)).toEqual([
+    "Entry at t3",
+    "Entry at t2",
+    "Second at t1",
+    "First at t1",
+  ]);
+
+  // Inclusive bounded range [t1, t2]
+  const bounded = await logging._listInRange({ startTime: t1, endTime: t2 });
+  expect(bounded.map((e) => e.detail)).toEqual(["Entry at t2", "Second at t1", "First at t1"]);
+
+  // Open-ended startTime only and endTime only
+  const sinceT2 = await logging._listInRange({ startTime: t2 });
+  expect(sinceT2.map((e) => e.detail)).toEqual(["Entry at t3", "Entry at t2"]);
+  const untilT1 = await logging._listInRange({ endTime: t1 });
+  expect(untilT1.map((e) => e.detail)).toEqual(["Second at t1", "First at t1"]);
+
+  // Limit inside range and inverted range returning empty
+  const limited = await logging._listInRange({ startTime: t1, endTime: t3, limit: 2 });
+  expect(limited.map((e) => e.detail)).toEqual(["Entry at t3", "Entry at t2"]);
+  expect(await logging._listInRange({ startTime: t3, endTime: t1 })).toEqual([]);
+
+  // _listRecent with omitted or non-positive limit returns all entries; unknown target returns []
+  expect((await logging._listRecent({})).length).toBe(4);
+  expect((await logging._listRecent({ limit: 0 })).length).toBe(4);
+  expect(await logging._forTarget({ target: "bob" })).toEqual([]);
 });
